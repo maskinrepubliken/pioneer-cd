@@ -169,6 +169,12 @@ A sync cut off by a restart or a power cut goes on by itself when the server nex
 The server is reached at its Tailscale address, which works from anywhere. Inställningar,
 Wifi tells, at the bottom, whether it answers there, and the player's own addresses.
 
+## The page from another device
+
+The page is served to the Pi itself only. With more addresses in `[web] host` (say the Pi's
+Tailscale address) other devices can open it, at `http://<the Pi>:8080/`, with no password. There
+it is a remote control: the pointer shows, and the picture is not turned with Skärmens håll.
+
 ## Sound
 
 `system/asound.conf` puts a volume control of the player's own, "Pioneer", in front of the

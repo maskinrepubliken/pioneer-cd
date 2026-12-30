@@ -9,12 +9,14 @@
    instant change to paper-hover. What is chosen has the ochre marker and a
    word. Everything to touch is at least 60 px: 12 mm on the 7" screen. */
 
-* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; cursor: none !important; scrollbar-width: none; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
 html, body { width: 800px; height: 480px; overflow: hidden; }
 body { display: flex; background: var(--paper); color: var(--ink); font: 19px/1.25 var(--font-ui);
   user-select: none; touch-action: manipulation; }
 /* A screen mounted the other way up: the page turns, and the browser turns the touches with it. */
+/* on the player's own screen there is no pointer: it is touched */
+.kiosk * { cursor: none !important; }
 body.flipped { transform: rotate(180deg); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
 .icon { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -121,6 +121,11 @@ const hasCover = (p) => !!p.cover && !missing.has(p.cover);
 // Pictures come through a door of their own, the port after the page's: a
 // browser asks one address for six things at a time, and a list's pictures
 // took all six while a touch, or the next list, waited behind them.
+// The player's own screen is this page opened on the Pi itself. Opened from another
+// device it is a remote: the pointer shows, and the picture is not turned with the screen's.
+const KIOSK = ["127.0.0.1", "localhost"].includes(location.hostname);
+document.documentElement.classList.toggle("kiosk", KIOSK);
+const flipped = () => KIOSK && !!state.flipped;
 const PICTURES = `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}`;
 const picture = (src) => PICTURES + src;
 
@@ -747,7 +752,7 @@ let railDrawn = "";
 function draw() {
   if (!state) return;
   document.documentElement.dataset.theme = state.theme || "paper";
-  document.body.classList.toggle("flipped", state.flipped);
+  document.body.classList.toggle("flipped", flipped());
   // The lamp behind the dial (philips.css): lit while Spelas nu shows something that sounds.
   document.body.classList.toggle("lit", here().view === "now" && !!state.playing && !state.playing.paused);
   $("#sleep").hidden = !state.asleep;
@@ -891,7 +896,7 @@ const seekAt = (e) => {
   const box = seeking.getBoundingClientRect();
   // With the picture turned upside down (Skärmens håll) the line starts at its right end.
   const along = (e.clientX - box.left) / box.width;
-  const fraction = Math.max(0, Math.min(1, state.flipped ? 1 - along : along));
+  const fraction = Math.max(0, Math.min(1, flipped() ? 1 - along : along));
   $(".bar span", seeking).style.width = `${100 * fraction}%`;
   if (state.playing) $("#pos").textContent = clock(fraction * state.playing.duration);
   return fraction;
@@ -915,7 +920,7 @@ function letterAt(e) {
   const first = spans[0].getBoundingClientRect(), last = spans[spans.length - 1].getBoundingClientRect();
   const top = Math.min(first.top, last.top), bottom = Math.max(first.bottom, last.bottom);
   const down = (e.clientY - top) / (bottom - top);
-  const i = Math.max(0, Math.min(spans.length - 1, Math.floor((state.flipped ? 1 - down : down) * spans.length)));
+  const i = Math.max(0, Math.min(spans.length - 1, Math.floor((flipped() ? 1 - down : down) * spans.length)));
   const letter = spans[i].textContent;
   const at = here().rows.findIndex((r) => letterOf(r.label) === letter);
   if (at >= 0) $(".scroll").scrollTop = at * ROW;

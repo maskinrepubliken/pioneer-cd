@@ -14,8 +14,9 @@ wired, and how to check each step. The software side is in the [README](../READM
 |---|---|---|
 | Raspberry Pi 4 | the player | Raspberry Pi OS Lite, 64-bit, Trixie. Never overclocked. |
 | Raspberry Pi Touch Display, 7" | screen and touch | the first official one: 800×480, on the DSI port. Not the Touch Display 2, which needs other settings. |
+| Display ribbon cable (DSI) | picture and touch, display to Pi | flat cable, 15 leads, 1.0 mm apart (about 16 mm wide), contacts on the same side at both ends. It breaks easily: keep a spare |
 | Laptop DVD drive in a USB–SATA case | CD | The case has two USB plugs: data and extra power |
-| USB SSD, 250 GB | a copy of the library | optional: for playing with no network. ext4, labelled `PICKUP` (see the README) |
+| USB SSD, 250 GB (Samsung T1) | a copy of the library | optional: for playing with no network. ext4, labelled `PICKUP` (see the README). Takes its power from the Pi |
 | Power adapter, 12 V 3.33 A (40 W) | all power | |
 | DC jack (female) with screw terminal | 12 V onto wires | + and − marked on the terminal |
 | 2 lever connectors (Wago, 3 openings) | joins the wires | one for plus, one for minus |
@@ -23,7 +24,7 @@ wired, and how to check each step. The software side is in the [README](../READM
 | Converter A: 12 → 5 V, 5 A, USB-C | powers the Pi, and through it the display | |
 | Converter B: 12 → 5 V, 3 A, USB-A | powers the drive | sealed "12 V to USB" type with two bare input wires (8–35 V in) |
 | 2 jumper wires, female–female | 5 V and ground to the display | |
-| Audio cable, 3.5 mm | sound out | from the Pi's headphone jack to the amplifier |
+| Audio cable, 3.5 mm | sound out | from the Pi's headphone jack to the radio's pick-up input |
 | Red and black wire, about 0.75 mm² | 12 V wiring | red is always plus, black always minus |
 
 A USB sound card is optional: plugged in when the player is installed, it is used in place of
@@ -42,6 +43,13 @@ One ribbon cable and two wires:
 2. A **red wire** from the display board's **5V** to the Pi's **pin 2**, and a **black wire**
    from **GND** to **pin 6**. The board's SCL and SDA pins stay empty.
 
+The ribbon carries everything but the power: the picture, the touches and the backlight's
+orders. There is no other way in to this display, so a broken ribbon is a dark, deaf screen.
+It is the part that breaks when the case is worked on: do not fold it sharply, and take it out
+of its connectors (clip up first) before the display and the Pi are moved apart. A new one is
+sold as a Raspberry Pi display cable, DSI cable 15 pin; the cables for the Pi Zero and Pi 5
+(22 leads at one end) do not fit.
+
 Pin 1 of the Pi's header is at the end away from the USB ports; the even pins are the row at
 the board's edge. A wrong pin can destroy the display: check red and black once more before
 the power goes in.
@@ -57,7 +65,14 @@ grep -A4 ft5x06 /proc/bus/input/devices      # the touch panel
 vcgencmd get_throttled                       # throttled=0x0: the power is enough
 ```
 
-No `DSI-1`: reseat the ribbon at both ends, check the two wires, and start the Pi again.
+No `DSI-1`: reseat the ribbon at both ends, check the two wires, and start the Pi again. The Pi
+looks for the display through the ribbon when it starts, and finds nothing whether the ribbon
+or the power is at fault. To tell which, measure with a multimeter between **5V** and **GND**
+on the display's board with the Pi running: about 5 V there, and it is the ribbon.
+
+Without the display the player runs as ever. Its page can be opened from another device, if
+`[web] host` in the config lists an address that device can reach (see `config.example.toml`):
+there it is a remote control, with a pointer and never turned upside down.
 Stripes, or `edt_ft5x06 … Unable to fetch data` in `dmesg`, with anything other than
 `throttled=0x0`: the power is too weak.
 
@@ -80,12 +95,26 @@ One 12 V adapter feeds everything:
 5. Converter A's USB-C goes into the Pi's power input. The display takes its power from the Pi.
 6. Converter B's USB-A takes the drive case's **second USB plug** (the one for power). The
    case's **first USB plug** (data) goes into one of the Pi's USB ports.
+7. The **SSD** goes, by its one cable, into a blue (USB 3) port on the Pi, and is powered from
+   there.
+
+On the bench the same thing can be had with two cables and no wiring: the Pi's own USB-C
+charger for the Pi, and any USB charger for the drive's power plug.
 
 ### Why it is wired this way
 
 - **The drive needs a supply of its own.** Spinning up, it draws more than the Pi 4's USB
   ports give (1.2 A between all four, a limit in the hardware). On the Pi alone the ports cut out
-  again and again (`over-current change` in `dmesg`).
+  again and again (`over-current change` in `dmesg`). Both of the drive's plugs in the Pi is no
+  way round it: the 1.2 A is for all the ports together. Tried: without its own supply the
+  drive does not start.
+- **The SSD is on the Pi.** It asks for up to 0.9 A, which leaves room only because the drive
+  takes its power elsewhere. A whole sync of 65 GB ran on it with no under-voltage.
+- **Nothing is plugged in or pulled out of the USB ports while the player runs.** Pulling the
+  drive's plug once made the Pi cut all its ports for a moment (`over-current change` on every
+  port), and the SSD was gone in the middle of a sync. Nothing on it was lost, but it came back
+  under another name and had to be mounted again (`sudo systemctl restart mnt-pickup.automount`,
+  after stopping the player). Built in, with every plug fixed, this does not happen.
 - **The fuse is on the Pi's branch only.** The adapter limits its own current if something
   shorts, so a fuse is not strictly needed. Kept in front of the Pi it protects the most
   expensive part, and the drive's spin-up current does not pass through it.
@@ -96,9 +125,9 @@ Rough figures at 12 V:
 
 | Load | Typical | Peak |
 |---|---|---|
-| Pi 4 with the display (through converter A) | 0.6 A | 1.1 A |
+| Pi 4 with the display and the SSD (through converter A) | 0.7 A | 1.5 A |
 | CD drive (through converter B) | 0.3 A playing | about 1 A spinning up |
-| **Total** | **about 1 A** | **about 2 A** |
+| **Total** | **about 1 A** | **about 2.5 A** |
 
 The 3.33 A adapter has room to spare.
 
@@ -166,11 +195,12 @@ The HDMI ports are not used.
 |---|---|
 | The drive drops out when a disc spins up | the drive's power plug is in the Pi, not converter B |
 | Nothing at all | fuse blown, or plus and minus swapped at the DC jack; measure 12 V at converter A's IN |
-| Screen dark, the Pi runs | the ribbon, or the 5 V and ground wires |
+| Screen dark, the Pi runs | the ribbon (loose, or broken), or the 5 V and ground wires: see Checking the display |
 | Picture, but no touch | the ribbon is not fully in |
 | A pointer in the middle of the screen | install.sh was not run to its end (it writes the invisible cursor theme) |
 | No sound | the radio is not on PU; or the volume on the screen; or a USB sound card was unplugged after the install (run install.sh again) |
 | Sound from one side only, or thin | Mono-ljud is off |
 | Hum | the audio cable runs along the 12 V wires; move it apart |
-| The disk drops out, or the Pi restarts, when the CD spins up | the SSD and the drive together draw more than the Pi's USB ports give (1.2 A in all): give the SSD a powered hub, or its own 5 V |
+| The disk drops out when the CD spins up, or when a USB plug is moved | the Pi cut its ports for over-current (`dmesg`): the drive's power plug belongs in converter B, and no plug is moved while it runs. Then stop the player and mount the disk again |
+| Synk says Disken försvann | the same: the disk dropped out during a sync. Mounted again, the sync goes on by itself |
 | Synk says Ingen disk | the disk is not plugged in, or not labelled `PICKUP`; `lsblk -o NAME,LABEL` |
