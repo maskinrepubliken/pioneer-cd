@@ -28,7 +28,8 @@ install -m 644 "$REPO/system/pioneer-cd-screen.service" /etc/systemd/system/pion
 # control (see the file). An older /etc/asound.conf is kept beside it.
 # The card: a USB sound card if there is one, else the Pi's own headphone jack.
 CARD=${SOUND_CARD:-$([ -e /proc/asound/Device ] && echo Device || echo Headphones)}
-sed "s|@CARD@|$CARD|g" "$REPO/system/asound.conf" > /tmp/pioneer-cd-asound.conf
+[ "$CARD" = Headphones ] && OUT="plughw:CARD=$CARD,DEV=0" || OUT="dmix:CARD=$CARD,DEV=0"
+sed -e "s|@CARD@|$CARD|g" -e "s|@OUT@|$OUT|g" "$REPO/system/asound.conf" > /tmp/pioneer-cd-asound.conf
 if ! cmp -s /tmp/pioneer-cd-asound.conf /etc/asound.conf; then
     [ -s /etc/asound.conf ] && cp /etc/asound.conf "/etc/asound.conf.bak-$(date +%F)"
     install -m 644 /tmp/pioneer-cd-asound.conf /etc/asound.conf

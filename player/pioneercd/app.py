@@ -99,7 +99,10 @@ class Volume:
         run("sset", "PCM", "--", "0dB", "unmute")       # the Pi's headphone jack: 0 dB, above which it distorts
         if run("sget", self.CONTROL).returncode:
             # softvol makes its control the first time something plays: a second of silence.
-            subprocess.run(["aplay", "-q", "-d", "1", "-f", "cd", "/dev/zero"], capture_output=True)
+            try:
+                subprocess.run(["aplay", "-q", "-d", "1", "-f", "cd", "/dev/zero"], capture_output=True, timeout=5)
+            except subprocess.TimeoutExpired:       # a card that stalls must not keep the player from starting
+                print("volume: aplay did not finish", flush=True)
         self.apply()
 
     @staticmethod
