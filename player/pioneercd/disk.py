@@ -251,11 +251,16 @@ class Disk:
             st["last"] = time.time()
         except Exception as e:      # the server went away, the disk is full or was pulled out
             print("disk: sync:", repr(e), flush=True)
-            st["error"] = "Disken är full" if isinstance(e, OSError) and e.errno == 28 else "Servern svarar inte"
+            errno = e.errno if isinstance(e, OSError) else None
+            st["error"] = ("Disken är full" if errno == 28 else "Disken försvann" if errno in (5, 30) or not self.there()
+                           else "Servern svarar inte")
         finally:
             # Stopped by hand, ended or failed: not to be taken up again. Cut off, the mark stays.
-            if fetch and os.path.exists(mark):
-                os.remove(mark)
+            try:
+                if fetch and os.path.exists(mark):
+                    os.remove(mark)
+            except OSError:         # the disk went away under us: the mark stays, and the sync goes on when it is back
+                pass
             st.update(running=False, phase="")
 
     def _download(self, track):

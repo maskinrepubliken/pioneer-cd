@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1180" width="1000" height="1180" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
-  <rect width="1000" height="1180" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1340" width="1000" height="1340" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
+  <rect width="1000" height="1340" fill="#fff"/>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
     <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1a73e8"/></marker>
@@ -81,4 +81,10 @@
   <text x="760" y="1126" class="s">USB–SATA case</text>
   <path d="M370 1105H626" stroke="#1a73e8" stroke-width="4" stroke-dasharray="14 10" fill="none" marker-end="url(#ab)"/>
   <text x="498" y="1092" class="s" style="fill:#1a73e8">data USB plug, into the Pi</text>
+  <rect x="130" y="1215" width="240" height="90" rx="14" class="box"/>
+  <text x="250" y="1255" class="t">USB SSD</text>
+  <text x="250" y="1281" class="s">a copy of the library</text>
+  <path d="M250 1211V1154" stroke="#1a73e8" stroke-width="4" stroke-dasharray="14 10" fill="none" marker-end="url(#ab)"/>
+  <text x="270" y="1190" class="n" style="fill:#1a73e8">one USB cable, into a blue port on the Pi:</text>
+  <text x="270" y="1209" class="n" style="fill:#1a73e8">data, and its power from the Pi</text>
 </svg>
