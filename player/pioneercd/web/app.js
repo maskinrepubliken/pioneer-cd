@@ -180,7 +180,7 @@ function viewNow() {
             <button class="round" data-hold="skip" data-every="300" data-args='{"seconds":10}' aria-label="Tio sekunder framåt">+10</button></div>`
         : `<div class="seek"><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>`) : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
-  const html = `<section class="now${p.paused ? "" : " lit"}" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
+  const html = `<section class="now" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
     <div class="left">
       ${cover(p.cover)}
       <div class="transport">
@@ -273,7 +273,7 @@ function viewLibrary() {
   // A row opens what it names (or plays it, if it is a song). An album, a playlist
   // or all of an artist can also be played straight from here, from the start or shuffled.
   const playable = (r) => r.open && /^(album|playlist|artist)\//.test(r.open);
-  const rows = page.rows.map((r, i) => `
+  const row = (r, i) => `
     <div class="row" data-letter="${esc(letterOf(r.label))}">
       <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title }))}' data-then="now"`}>
         ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
@@ -282,11 +282,27 @@ function viewLibrary() {
       </button>
       ${playable(r) ? `<button class="round" data-playitem="${esc(r.open)}" data-title="${esc(r.label)}" aria-label="Spela">${icon("play", true)}</button>
         <button class="round" data-playitem="${esc(r.open)}" data-title="${esc(r.label)}" data-shuffle aria-label="Blanda">${icon("shuffle")}</button>` : ""}
-    </div>`).join("");
+    </div>`;
   const strip = letters.length ? `<div class="letters">${letters.map((l) => `<span>${esc(l)}</span>`).join("")}</div>` : "";
   return {
-    key: "list" + page.path, html: `<div class="page${letters.length ? " lettered" : ""}">${head}<div class="scroll"><div class="rows">${rows}</div></div>${strip}</div>`,
-    after() { $(".scroll").scrollTop = page.scroll || 0; },
+    key: "list" + page.path, html: `<div class="page${letters.length ? " lettered" : ""}">${head}<div class="scroll"><div class="rows"></div></div>${strip}</div>`,
+    // A list can be two thousand rows, and putting them all on the page at once
+    // froze it for seconds, the home button too. They go on a piece at a time,
+    // with the page free to answer a touch in between; leaving the list ends it.
+    after() {
+      const rows = $(".rows"), scroll = $(".scroll");
+      let at = 0;
+      const more = () => {
+        if (!rows.isConnected) return;
+        const end = Math.min(page.rows.length, at + (at ? 150 : 40));
+        rows.insertAdjacentHTML("beforeend", page.rows.slice(at, end).map((r, k) => row(r, at + k)).join(""));
+        at = end;
+        if (page.scroll && scroll.scrollTop < page.scroll) scroll.scrollTop = page.scroll;     // back where the list was left
+        if (at < page.rows.length) (page.fill = more, setTimeout(more, 16));
+        else page.fill = null;
+      };
+      more();
+    },
   };
 }
 
@@ -495,33 +511,41 @@ function press(k) {
 
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry };
 
-// Resting: nothing was touched for a while, but it plays. On black, the cover
-// and the player's name between lines stepped as on a 1930s radio. A touch
-// shows what plays (its name, by whom, from what, and where it plays from) for
-// a while; a touch more, anywhere, and the page is back.
+// Resting: nothing was touched for a while, but it plays. On black, the cover,
+// and under it the player's name between lines stepped as on a 1930s radio. A
+// touch turns the cover over: on its back is what plays (its name, by whom,
+// from what, and where it plays from). After a while it turns back by
+// itself; a touch more, anywhere, and the page is back.
+const REST_TOLD = 12000;
 let restDrawn = "", restTold = 0;
 const DECO = [150, 110, 70].map((w, i) => `<i style="width:${w}px;top:${6 + i * 9}px"></i>`).join("");
 function drawRest(p) {
   const rest = $("#rest");
   rest.hidden = !state.resting || !p;
-  if (rest.hidden) { restDrawn = ""; restTold = 0; return; }
-  const told = Date.now() - restTold < 20000;
-  const key = JSON.stringify([told, p.cover, state.bluetooth.name, told && [p.title, p.subtitle, p.line, p.list, p.label, p.next]]);
-  if (key === restDrawn) return;
-  restDrawn = key;
-  const from = [SOURCES[p.source], p.list && p.list !== p.line ? p.list : "", p.label].filter(Boolean).join(" · ");
-  rest.className = told ? "told" : "";
-  rest.innerHTML = told
-    ? `${cover(p.cover)}<div class="what"><span class="from">${esc(from)}</span><b>${esc(p.title)}</b><span>${esc(p.subtitle)}</span><span class="of">${esc(p.line)}</span></div>`
-    : `${cover(p.cover)}<div class="dial"><span class="deco left">${DECO}</span><span class="name">${esc(state.bluetooth.name)}</span><span class="deco right">${DECO}</span></div>`;
+  if (rest.hidden) { restDrawn = ""; restTold = 0; rest.classList.remove("told"); return; }
+  const key = JSON.stringify([p.cover, state.bluetooth.name]);
+  if (key !== restDrawn) {
+    restDrawn = key;
+    rest.innerHTML = `<div class="turn"><div class="faces">${cover(p.cover)}
+        <div class="what"><span class="from"></span><b></b><span class="by"></span><span class="of"></span></div></div></div>
+      <div class="dial"><span class="deco left">${DECO}</span><span class="name">${esc(state.bluetooth.name)}</span><span class="deco right">${DECO}</span></div>`;
+  }
+  const say = (sel, text) => { if ($(sel, rest).textContent !== text) $(sel, rest).textContent = text || ""; };
+  say(".from", [SOURCES[p.source], p.list && p.list !== p.line ? p.list : "", p.label].filter(Boolean).join(" · "));
+  say("b", p.title);
+  say(".by", p.subtitle);
+  say(".of", p.line || p.next || "");
+  rest.classList.toggle("told", Date.now() - restTold < REST_TOLD);
 }
-setInterval(() => state && state.resting && draw(), 1000);      // what plays is put away again by itself
+setInterval(() => state && state.resting && draw(), 500);      // the cover turns back by itself
 
 let railDrawn = "";
 function draw() {
   if (!state) return;
   document.documentElement.dataset.theme = state.theme || "paper";
   document.body.classList.toggle("flipped", state.flipped);
+  // The lamp behind the dial (philips.css): lit while Spelas nu shows something that sounds.
+  document.body.classList.toggle("lit", here().view === "now" && !!state.playing && !state.playing.paused);
   $("#sleep").hidden = !state.asleep;
   const p = state.playing;
   drawRest(p);
@@ -657,7 +681,8 @@ function letterAt(e) {
   const top = spans[0].getBoundingClientRect().top, bottom = spans[spans.length - 1].getBoundingClientRect().bottom;
   const i = Math.max(0, Math.min(spans.length - 1, Math.floor(((e.clientY - top) / (bottom - top)) * spans.length)));
   const letter = spans[i].textContent;
-  const row = $(`.row[data-letter="${CSS.escape(letter)}"]`);
+  let row = $(`.row[data-letter="${CSS.escape(letter)}"]`);
+  for (let i = 0; !row && here().fill && i < 50; i++) { here().fill(); row = $(`.row[data-letter="${CSS.escape(letter)}"]`); }
   if (row) $(".scroll").scrollTop = row.offsetTop;
   let bubble = $(".bubble");
   if (!bubble) { bubble = document.createElement("div"); bubble.className = "bubble"; $(".page").append(bubble); }
@@ -677,7 +702,7 @@ const over = (e) => { e.preventDefault(); e.stopPropagation(); swallow = Infinit
 $("#sleep").addEventListener("pointerdown", (e) => { over(e); send("touch"); });
 $("#rest").addEventListener("pointerdown", (e) => {
   over(e);
-  if (Date.now() - restTold < 20000) return send("touch");     // the second touch: back to the page
+  if (Date.now() - restTold < REST_TOLD) return send("touch");     // the second touch: back to the page
   restTold = Date.now();
   draw();
 });

@@ -54,8 +54,18 @@
 /* What is chosen: its band at the top in the gold of its edge, not the ivory. */
 [data-theme="philips"] .card.on::before { background: var(--ink); }
 
-/* While it sounds, the lamp behind the dial is lit, as on the radio: a warm
-   glow through the black glass, behind Spelas nu and behind the tile of what
-   plays. Paused or stopped, the glass is black again. The one gradient here. */
-[data-theme="philips"].now.lit { background: radial-gradient(ellipse 75% 60% at 50% 42%, rgba(222, 122, 68, 0.40), rgba(222, 122, 68, 0.14) 55%, rgba(222, 122, 68, 0) 78%), #000; }
-[data-theme="philips"] .tile.lit { background: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(222, 122, 68, 0.42), rgba(222, 122, 68, 0.12) 60%, rgba(222, 122, 68, 0) 85%), #000; }
+/* While it sounds, the lamp behind the dial is lit, as on the radio: an orange
+   glow through the black glass, behind all of Spelas nu, the column too, and
+   behind the tile of what plays. It comes on slowly, as a lamp warming, and
+   goes out when the music is paused or stopped. The one gradient here, and
+   with the resting screen's cover the one thing that moves. */
+[data-theme="philips"] body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 80% 70% at 50% 42%, rgba(255, 128, 30, 0.50), rgba(255, 120, 30, 0.20) 50%, rgba(255, 120, 30, 0) 80%);
+  transition: opacity 1.6s ease-out; }
+[data-theme="philips"] body.lit::before { opacity: 1; }
+[data-theme="philips"] :is(#rail, #view) { position: relative; z-index: 1; }
+/* The column has no ground of its own: the page's black, or the lamp, is behind it. */
+[data-theme="philips"] #rail, [data-theme="philips"].now { background: transparent; }
+[data-theme="philips"] .tile.lit { background: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(255, 128, 30, 0.50), rgba(255, 120, 30, 0.16) 60%, rgba(255, 120, 30, 0) 85%), #000;
+  animation: lamp 1.6s ease-out; }
+@keyframes lamp { from { background-color: #000; box-shadow: inset 0 0 0 200px #000; } to { box-shadow: inset 0 0 0 200px rgba(0, 0, 0, 0); } }
