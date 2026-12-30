@@ -81,20 +81,22 @@ class Settings:
 class Volume:
     """The volume as on a TV: a number from 0 to 100, one step a press.
 
-    It sets "Pioneer", the softvol control in system/asound.conf, to
+    It sets "Pioneer", the softvol control in system/asound.conf (on whichever card that file names), to
     27·log10(n/100) dB: 28 is -15 dB, the level that sounded right through
     the Lepai with its knob where it is, 50 is -8 dB and 100 is full. The
     card's own control stays at full.
     """
-    CARD, CONTROL = "Device", "Pioneer"
+    CONTROL = "Pioneer"
 
     def __init__(self, level):
         self.level = level
         self.muted = False
         self.boost = 0          # dB on top, for a source that comes in quieter (Bluetooth)
         self.fade = 0           # dB off, while the sleep timer fades out
-        run = lambda *a: subprocess.run(["amixer", "-q", "-c", self.CARD, *a], capture_output=True)
-        run("sset", "Speaker", "100%", "unmute")
+        # amixer with no card named asks the default one: the card in /etc/asound.conf.
+        run = lambda *a: subprocess.run(["amixer", "-q", *a], capture_output=True)
+        run("sset", "Speaker", "100%", "unmute")        # a USB card's own control: full
+        run("sset", "PCM", "--", "0dB", "unmute")       # the Pi's headphone jack: 0 dB, above which it distorts
         if run("sget", self.CONTROL).returncode:
             # softvol makes its control the first time something plays: a second of silence.
             subprocess.run(["aplay", "-q", "-d", "1", "-f", "cd", "/dev/zero"], capture_output=True)
@@ -106,7 +108,7 @@ class Volume:
 
     def apply(self):
         db = -60.0 if self.muted else max(-60.0, min(0.0, self.db(self.level) + self.boost) - self.fade)
-        subprocess.run(["amixer", "-q", "-c", self.CARD, "sset", self.CONTROL, "--", f"{db:.1f}dB"],
+        subprocess.run(["amixer", "-q", "sset", self.CONTROL, "--", f"{db:.1f}dB"],
                        capture_output=True)
 
     def set(self, level, cap):

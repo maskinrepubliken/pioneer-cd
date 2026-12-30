@@ -26,10 +26,15 @@ install -m 644 "$REPO/system/pioneer-cd-screen.service" /etc/systemd/system/pion
 
 # The USB sound card is the default output, through the player's own volume
 # control (see the file). An older /etc/asound.conf is kept beside it.
-if ! cmp -s "$REPO/system/asound.conf" /etc/asound.conf; then
+# The card: a USB sound card if there is one, else the Pi's own headphone jack.
+CARD=${SOUND_CARD:-$([ -e /proc/asound/Device ] && echo Device || echo Headphones)}
+sed "s|@CARD@|$CARD|g" "$REPO/system/asound.conf" > /tmp/pioneer-cd-asound.conf
+if ! cmp -s /tmp/pioneer-cd-asound.conf /etc/asound.conf; then
     [ -s /etc/asound.conf ] && cp /etc/asound.conf "/etc/asound.conf.bak-$(date +%F)"
-    install -m 644 "$REPO/system/asound.conf" /etc/asound.conf
+    install -m 644 /tmp/pioneer-cd-asound.conf /etc/asound.conf
 fi
+rm -f /tmp/pioneer-cd-asound.conf
+echo "Sound goes out through the card $CARD."
 
 # Bluetooth (Blåtand on the screen): a speaker called Pioneer CD. BlueALSA
 # only receives and plays to the default output; bt-agent accepts pairing
