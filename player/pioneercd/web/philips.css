@@ -59,10 +59,13 @@
 [data-theme="philips"] [data-lamp] > * { position: relative; z-index: 1; }
 [data-theme="philips"] [data-lamp]::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse 90% 85% at 50% 50%, rgba(255, 128, 30, 0.55), rgba(255, 120, 30, 0.20) 60%, rgba(255, 120, 30, 0) 90%); }
-/* On the home page the tiles have no edge: a drawing and its name on the black, and a
-   fainter lamp behind the one that plays. */
-[data-theme="philips"] .tile, [data-theme="philips"] .tile.on { border-color: transparent; }
-[data-theme="philips"] .tile[data-lamp]::after { background: radial-gradient(ellipse 80% 80% at 50% 48%, rgba(255, 128, 30, 0.36), rgba(255, 120, 30, 0.12) 60%, rgba(255, 120, 30, 0) 90%); }
+/* On the home page, and among the radio's channels, a tile has no edge and no
+   ground of its own: a drawing or a name on the black. The lamp behind the
+   one that plays is fainter there, and spills out past the tile. */
+[data-theme="philips"] :is(.tile, .channel), [data-theme="philips"] :is(.tile, .channel).on { border-color: transparent; background: transparent; overflow: visible; }
+[data-theme="philips"] :is(.tile, .channel):active { background: var(--paper-hover); }
+[data-theme="philips"] :is(.tile, .channel)[data-lamp]::after { inset: -26px -34px;
+  background: radial-gradient(closest-side, rgba(255, 128, 30, 0.40), rgba(255, 120, 30, 0.16) 55%, rgba(255, 120, 30, 0)); }
 [data-theme="philips"] .row[data-lamp]::after { background: radial-gradient(ellipse 60% 140% at 30% 50%, rgba(255, 128, 30, 0.50), rgba(255, 120, 30, 0.16) 60%, rgba(255, 120, 30, 0) 95%); }
 [data-theme="philips"] [data-lamp="on"]::after { opacity: 1; }
 [data-theme="philips"] [data-lamp="on"].in::after { animation: lamp-in 1.4s ease-out; }
