@@ -4,7 +4,7 @@ The browser on the touch screen opens http://127.0.0.1:8080/ (web/index.html
 and its script, style and typefaces). The page listens to /api/events, where the
 player's state comes as JSON whenever it changes, and posts what is touched
 to /api/do. The library's lists come from /api/library/…, pictures from
-/cover/…. The Jellyfin key never leaves the player: the page asks the
+/cover/…, and the Wi-Fi networks from /api/wifi, which also joins one. The Jellyfin key never leaves the player: the page asks the
 player, and the player asks Jellyfin.
 
 Only this machine can reach it, unless [web] host in the config says otherwise.
@@ -15,6 +15,8 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import wifi
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -58,6 +60,8 @@ def handler(app):
                     self.send(200, *found)
                 elif path == "/api/events":
                     self.events()
+                elif path == "/api/wifi":
+                    self.send(200, {"networks": wifi.networks(rescan="rescan" in query)})
                 elif parts[:2] == ["api", "library"] and len(parts) in (3, 4):
                     self.send(200, app.library(*parts[2:]))
                 elif parts[0] == "cover" and len(parts) == 3:
@@ -77,6 +81,11 @@ def handler(app):
         def do_POST(self):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                if self.path == "/api/wifi":        # slow, and nothing of the player's: without the lock
+                    with app.lock:
+                        app.do("touch", {}, time.monotonic())
+                    self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
+                    return
                 action = body.pop("action")
                 if self.path != "/api/do":
                     raise ValueError(self.path)
@@ -84,8 +93,9 @@ def handler(app):
                     app.do(action, body, time.monotonic())
                 self.send(200, {})
             except Exception as e:
-                print("web:", self.path, repr(e), flush=True)
-                self.send(400, {"error": str(e)})
+                # The kind of error only: what was sent may hold a password.
+                print("web:", self.path, type(e).__name__, flush=True)
+                self.send(400, {"error": type(e).__name__})
 
         def events(self):
             """Server-sent events: the state now, and again whenever it has changed."""

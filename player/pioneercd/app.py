@@ -36,11 +36,14 @@ def clock(seconds):
 
 class Settings:
     """What the config's [player] table sets (see config.example.toml). The volume,
-    the screen's brightness and which way up it is are also set on the screen (Inställningar), and
+    the screen's brightness, which way up it is, when it sleeps and what the home
+    page shows are also set on the screen (Inställningar), and
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
-                "bluetooth_boost": 8, "flipped": 0}
-    KEPT = ("volume", "brightness", "flipped", "sleep_minutes")
+                "bluetooth_boost": 8, "flipped": 0,
+                "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
+    SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
+    KEPT = ("volume", "brightness", "flipped", "sleep_minutes") + tuple("show_" + s for s in SOURCES)
 
     def __init__(self, path, config=None):
         self.path = path
@@ -195,6 +198,7 @@ class App:
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
             "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
             "sleep_minutes": self.settings["sleep_minutes"],
+            "shown": {s: bool(self.settings["show_" + s]) for s in Settings.SOURCES},
             "playing": self.playing_state(now),
             "options": {"shuffle": self.shuffled, "repeat": self.repeat,
                         "timer": max(1, math.ceil((self.timer_end - now) / 60)) if self.timer_end else 0},
@@ -342,6 +346,12 @@ class App:
             self.mpv.command("seek", max(t["start"], min(t["start"] + t["seconds"] - 1, pos)), "absolute")
         elif source == "jellyfin":
             self.mpv.command("seek", seconds, "relative")
+
+    def do_show(self, source):
+        """Shows a source on the home page, or leaves it out. It is only the page: a disc put in still plays."""
+        if source not in Settings.SOURCES:
+            raise ValueError(source)
+        self.settings.set("show_" + source, 0 if self.settings["show_" + source] else 1)
 
     def do_flip(self):
         """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""

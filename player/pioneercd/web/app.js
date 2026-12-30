@@ -33,6 +33,8 @@ const PATHS = {
   prev: '<path d="M18 6v12l-9-6z"/><path d="M6 6v12"/>',
   star: '<path d="M12 3.8l2.5 5.3 5.7.7-4.2 4 1.1 5.7L12 16.7l-5.1 2.8L8 13.8l-4.2-4 5.7-.7z"/>',
   gear: '<path d="M18.5 13.1L20.0 14.5L18.1 17.7L16.2 17.1L14.3 18.2L13.9 20.2L10.1 20.2L9.7 18.2L7.8 17.1L5.9 17.7L4.0 14.5L5.5 13.1L5.5 10.9L4.0 9.5L5.9 6.3L7.8 6.9L9.7 5.8L10.1 3.8L13.9 3.8L14.3 5.8L16.2 6.9L18.1 6.3L20.0 9.5L18.5 10.9z"/><circle cx="12" cy="12" r="2.5"/>',
+  shift: '<path d="M12 4l7 8h-4v7H9v-7H5z"/>',
+  erase: '<path d="M8 6h12v12H8l-5-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
 };
 const icon = (name, filled) => `<svg class="icon" viewBox="0 0 24 24"${filled ? ' style="fill:currentColor"' : ""}>${PATHS[name]}</svg>`;
@@ -138,13 +140,16 @@ function viewHome() {
     ? `<div class="card tile off">${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
     : `<button class="card tile${on ? " on" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
-  const html = `<div class="home">
-    ${tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan") : "Ingen skiva", !d, playing("cd"))}
-    ${tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio"))}
-    ${tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth"))}
-    ${WAYS.map(([path, name, symbol, label]) => tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library)).join("")}
-  </div>`;
-  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, b, state.library]), html };
+  const shown = state.shown;
+  const tiles = [
+    shown.cd && tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan") : "Ingen skiva", !d, playing("cd")),
+    shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
+    shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
+    ...(shown.library ? WAYS.map(([path, name, symbol, label]) => tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library)) : []),
+  ].filter(Boolean);
+  const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
+    : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
+  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, b, state.library, shown]), html };
 }
 
 function viewNow() {
@@ -269,42 +274,162 @@ function viewBluetooth() {
   return { key: JSON.stringify(b), html };
 }
 
-// Inställningar: the volume out to the amplifier, the screen's light, and which
-// way up the picture is (the screen may be mounted either way). A
-// touch is one step; held, it keeps going.
-function viewSettings() {
+// Inställningar, in two parts. Wifi, first: the networks in reach, and joining
+// one (its password typed on the page's own keys). Konfiguration: the volume
+// out to the amplifier, the screen's light, when it goes dark, which way up
+// the picture is, and what the home page shows. A touch on − or + is one
+// step; held, it keeps going.
+let settingsPart = "wifi";
+const wifi = { networks: null, error: false, joining: "", failed: "" };
+
+async function loadWifi(rescan) {
+  try {
+    const r = await fetch("/api/wifi" + (rescan ? "?rescan" : ""));
+    if (!r.ok) throw new Error(r.status);
+    wifi.networks = (await r.json()).networks;
+    wifi.error = false;
+  } catch (e) {
+    wifi.error = true;
+  }
+  wifi.searching = false;
+  draw();
+}
+
+function searchWifi() {
+  wifi.searching = true;
+  draw();
+  loadWifi(true);
+}
+
+async function join(ssid, password) {
+  wifi.joining = ssid;
+  wifi.failed = "";
+  draw();
+  let ok = false;
+  try {
+    const r = await fetch("/api/wifi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ssid, password }) });
+    ok = r.ok && (await r.json()).ok;
+  } catch (e) { /* the network changed under the page: the list tells */ }
+  wifi.joining = "";
+  if (ok) {
+    if (here().view === "password") back();
+  } else {
+    wifi.failed = ssid;
+  }
+  draw();
+  loadWifi(false);
+}
+
+// How strong: four holes, filled from the left.
+const holes = (signal) => `<span class="holes">${[20, 45, 65, 85].map((at) => `<i${signal >= at ? ' class="in"' : ""}></i>`).join("")}</span>`;
+
+function viewWifi() {
+  if (wifi.error) return message("Det gick inte att söka", "Fel: nätverken kunde inte läsas.", `<button class="knapp" data-search>Försök igen</button>`, true);
+  if (!wifi.networks) return message("Söker nätverk");
+  const rows = wifi.networks.map((n) => {
+    const word = wifi.joining === n.ssid ? "Ansluter" : n.active ? "Ansluten" : wifi.failed === n.ssid ? "Fel: gick inte att ansluta"
+      : n.saved ? "Sparat" : n.secure ? "Lösenord krävs" : "Öppet";
+    return `<button class="row${n.active ? " on" : ""}" data-join="${esc(n.ssid)}"${n.secure && !n.saved ? " data-secure" : ""}>
+      ${n.active ? `<span class="hole"></span>` : ""}
+      <span class="text"><div class="title">${esc(n.ssid)}</div></span>
+      <span class="value">${word.toUpperCase()}</span>${holes(n.signal)}
+    </button>`;
+  }).join("");
+  return `<div class="scroll"><div class="rows">${rows || `<div class="row"><span class="text">Inga nätverk hittades</span></div>`}</div>
+    <div class="under"><button class="knapp" data-search${wifi.searching ? " disabled" : ""}>${wifi.searching ? "Söker" : "Sök igen"}</button></div></div>`;
+}
+
+function viewConfig() {
   const v = state.volume;
   const stepper = (action, down, up, value) => `
     <button class="round" data-hold="${action}" data-args='${JSON.stringify(down)}' aria-label="Mindre">${icon("minus")}</button>
     <span class="value">${value}</span>
     <button class="round" data-hold="${action}" data-args='${JSON.stringify(up)}' aria-label="Mer">${icon("plus")}</button>`;
-  const html = `<div class="page">
-    <div class="head"><div class="titles"><h2>Inställningar</h2></div></div>
-    <div class="scroll"><div class="settings">
-      <div class="card setting">
-        <div class="what"><span class="name">Volym ut</span><span class="label">Högst ${v.cap}</span></div>
-        ${stepper("volume", { delta: -1 }, { delta: 1 }, `<span id="volume"${v.muted ? ' class="muted"' : ""}>${v.level}</span>`)}
-        <button class="knapp${v.muted ? " on" : ""}" data-do="mute">${v.muted ? "Tyst" : "Tysta"}</button>
-      </div>
-      <div class="card setting">
-        <div class="what"><span class="name">Skärmens ljus</span><span class="label">Procent</span></div>
-        ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
-        <button class="knapp" data-do="sleep">Släck</button>
-      </div>
-      <div class="card setting">
-        <div class="what"><span class="name">Släcks efter</span><span class="label">${state.sleep_minutes ? "Minuter utan tryck" : "Släcks inte själv"}</span></div>
-        ${stepper("sleep_minutes", { delta: -1 }, { delta: 1 }, state.sleep_minutes || "–")}
-      </div>
-      <div class="card setting">
-        <div class="what"><span class="name">Skärmens håll</span><span class="label">${state.flipped ? "Vänd" : "Rak"}</span></div>
-        <button class="knapp" data-do="flip">Vänd</button>
-      </div>
-    </div></div>
-  </div>`;
-  return { key: JSON.stringify([v, state.brightness, state.flipped, state.sleep_minutes]), html };
+  const names = { cd: "CD", radio: "Radio", bluetooth: "Blåtand", library: "Bibliotek" };
+  return `<div class="scroll"><div class="settings">
+    <div class="card setting">
+      <div class="what"><span class="name">Volym ut</span><span class="label">Högst ${v.cap}</span></div>
+      <button class="knapp${v.muted ? " on" : ""}" data-do="mute">${v.muted ? "Tyst" : "Tysta"}</button>
+      ${stepper("volume", { delta: -1 }, { delta: 1 }, `<span${v.muted ? ' class="muted"' : ""}>${v.level}</span>`)}
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Skärmens ljus</span><span class="label">Procent</span></div>
+      ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Släcks efter</span><span class="label">${state.sleep_minutes ? "Minuter utan tryck" : "Släcks inte själv"}</span></div>
+      ${stepper("sleep_minutes", { delta: -1 }, { delta: 1 }, state.sleep_minutes || "–")}
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Skärmens håll</span><span class="label">${state.flipped ? "Vänd" : "Rak"}</span></div>
+      <button class="knapp" data-do="flip">Vänd</button>
+    </div>
+    <div class="card setting shown">
+      <div class="what"><span class="name">På hemskärmen</span><span class="label">Visas eller göms</span></div>
+      <div class="choices">${Object.entries(names).map(([id, name]) =>
+        `<button class="knapp${state.shown[id] ? " on" : ""}" data-do="show" data-args='{"source":"${id}"}'><i class="hole${state.shown[id] ? " in" : ""}"></i>${name}</button>`).join("")}</div>
+    </div>
+  </div></div>`;
 }
 
-const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings };
+function viewSettings() {
+  if (settingsPart === "wifi" && !wifi.networks && !wifi.error && !wifi.loading) {
+    wifi.loading = true;
+    loadWifi(false).then(() => { wifi.loading = false; searchWifi(); });   // what is known at once, then a fresh search
+  }
+  const part = (id, name) => `<button class="knapp${settingsPart === id ? " on" : ""}" data-part="${id}">${name}</button>`;
+  const html = `<div class="page">
+    <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}</div>
+    ${settingsPart === "wifi" ? viewWifi() : viewConfig()}
+  </div>`;
+  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_minutes, state.shown];
+  return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
+}
+
+// A network's password, typed on the page's own keys: small letters, capitals
+// (for one letter) and signs. What is typed shows, as it is hard to get right blind.
+const KEYS = {
+  lower: ["1234567890", "qwertyuiopå", "asdfghjklöä", "zxcvbnm"],
+  upper: ["1234567890", "QWERTYUIOPÅ", "ASDFGHJKLÖÄ", "ZXCVBNM"],
+  signs: ["1234567890", "!@#$%&/()=?", "+-*_.,:;'\"", "<>[]{}~^"],
+};
+
+function viewPassword() {
+  const step = here();
+  const layer = step.layer || "lower";
+  const joining = wifi.joining === step.ssid, failed = wifi.failed === step.ssid;
+  const key = (c) => `<button class="key" data-key="${esc(c)}">${esc(c)}</button>`;
+  const rows = KEYS[layer].map((row, i) => `<div class="keyrow">
+      ${i === 3 ? `<button class="key wide${layer === "upper" ? " on" : ""}" data-key="shift" aria-label="Stora bokstäver">${icon("shift")}</button>` : ""}
+      ${[...row].map(key).join("")}
+      ${i === 0 ? `<button class="key wide" data-key="erase" aria-label="Radera">${icon("erase")}</button>` : ""}
+      ${i === 3 ? `<button class="key wide${layer === "signs" ? " on" : ""}" data-key="signs">#+=</button>` : ""}
+    </div>`).join("");
+  const html = `<div class="page password">
+    <div class="entry">
+      <div class="what"><span class="label">${failed ? "Fel: gick inte att ansluta. Kontrollera lösenordet." : `Lösenord till ${esc(step.ssid)}`}</span>
+        <div class="typed${failed ? " fel" : ""}">${esc(step.text || "")}<i></i></div></div>
+      <button class="knapp primar" data-key="join"${joining || (step.text || "").length < 8 ? " disabled" : ""}>${joining ? "Ansluter" : "Anslut"}</button>
+    </div>
+    <div class="keys">${rows}<div class="keyrow"><button class="key space" data-key=" " aria-label="Mellanslag"></button></div></div>
+  </div>`;
+  return { key: JSON.stringify([step.ssid, step.text, layer, joining, failed]), html };
+}
+
+function press(key) {
+  const step = here();
+  if (key === "shift") step.layer = step.layer === "upper" ? "lower" : "upper";
+  else if (key === "signs") step.layer = step.layer === "signs" ? "lower" : "signs";
+  else if (key === "erase") step.text = (step.text || "").slice(0, -1);
+  else if (key === "join") join(step.ssid, step.text);
+  else {
+    step.text = (step.text || "") + key;
+    if (step.layer === "upper") step.layer = "lower";
+  }
+  draw();
+}
+
+const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, password: viewPassword };
 
 let railDrawn = "";
 function draw() {
@@ -364,8 +489,17 @@ document.addEventListener("pointerdown", (e) => {
 for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(held));
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry]");
-  if (!el) return;
+  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key]");
+  if (!el || el.disabled) return;
+  if (el.dataset.key != null) return press(el.dataset.key);
+  if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; return draw(); }
+  if ("search" in el.dataset) return searchWifi();
+  if (el.dataset.join != null) {
+    const ssid = el.dataset.join;
+    if (wifi.joining) return;
+    if ("secure" in el.dataset) { const from = here(); keepScroll(); trail.push({ view: "password", ssid }); wifi.failed = ""; return arrive(from); }
+    return join(ssid);      // saved, or open: no password to ask for
+  }
   if (el.id === "back") {
     if (!wentHome) back();
   } else if (el.dataset.go) {

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import web
+from . import web, wifi
 from .app import App, Settings
 
 
@@ -131,6 +131,12 @@ def main():
                         {"number": i + 1, "title": t, "artist": "", "start": i * 240.0, "seconds": 240.0}
                         for i, t in enumerate(["Finns det hip så finns det hopp", "Sexy Bike", "Balkanhunden",
                                                "Swing Easy", "Funky Nassau", "Mahalageasca", "Lajka"])]}
+    nets = [{"ssid": "Makerspace", "signal": 72, "secure": True, "saved": True, "active": True},
+            {"ssid": "Småhusbyn", "signal": 48, "secure": True, "saved": True, "active": False},
+            {"ssid": "Grannens nät", "signal": 60, "secure": True, "saved": False, "active": False},
+            {"ssid": "Kaféet", "signal": 30, "secure": False, "saved": False, "active": False}]
+    wifi.networks = lambda rescan=True: nets
+    wifi.connect = lambda ssid, password=None: password != "fel-fel-fel"
     web.serve(app, "127.0.0.1", port)
     print(f"http://127.0.0.1:{port}/", flush=True)
     while True:

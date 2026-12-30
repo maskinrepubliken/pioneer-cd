@@ -1,8 +1,12 @@
 // /etc/polkit-1/rules.d/50-pioneer-cd-network.rules: the player (user pi) may
-// bring a network up or down, to get internet from a phone over Bluetooth when
-// there is no Wi-Fi. It may not change the connections' settings.
+// bring a network up or down (internet from a phone over Bluetooth when there
+// is no Wi-Fi), look for Wi-Fi networks, and save one it is given the
+// password to on the screen (Inställningar, Wifi).
 polkit.addRule(function (action, subject) {
-    if (subject.user == "pi" && action.id == "org.freedesktop.NetworkManager.network-control") {
+    var allowed = ["org.freedesktop.NetworkManager.network-control",
+                   "org.freedesktop.NetworkManager.wifi.scan",
+                   "org.freedesktop.NetworkManager.settings.modify.system"];
+    if (subject.user == "pi" && allowed.indexOf(action.id) >= 0) {
         return polkit.Result.YES;
     }
 });
