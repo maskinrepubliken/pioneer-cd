@@ -109,8 +109,8 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 
 // Back (home, when that is where back goes; held, it always goes home), with
 // the settings under it on the home page; then what plays: its picture, which
-// opens Spelas nu, and pause or play (not on Spelas nu itself, which has
-// both). At the foot the screen's light.
+// At the foot what plays: its picture, which opens Spelas nu, and pause or
+// play (not on Spelas nu itself, which has both), and under them the power button.
 function rail() {
   const p = state.playing;
   const atHome = trail.length === 1;
@@ -126,8 +126,6 @@ function rail() {
       ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
              <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="${p.paused ? "Spela" : "Pausa"}">${icon(main, main !== "pause")}</button>`
       : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
-    </div>
-    <div class="group">
       <button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button>
     </div>`;
 }

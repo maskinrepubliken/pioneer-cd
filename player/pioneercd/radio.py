@@ -7,16 +7,23 @@ import json
 import re
 import urllib.request
 
-# An SR channel by its id (api.sr.se/api/v2/channels), another station by
-# its stream. P4 is regional: 206 is P4 Sjuhärad. The radio starts on START,
-# fourth in the list; the config can replace both.
+# An SR channel by its id (api.sr.se/api/v2/channels), which gives what is on,
+# another station by its stream. P4 is regional: 206 is P4 Sjuhärad. The
+# radio starts on START, fourth in the list; the config can replace both.
+#
+# The SR channels here name their stream too. SR's own address for a channel's
+# stream by its id (sverigesradio.se/topsy/direkt/srapi/<id>.mp3) only passes
+# on to the stream, and for some channels, at some times and places, it passed
+# on to a web page instead ("reserv"), and the channel did not play. A
+# channel with only an id, from the config, still goes that way.
 START = "P1"
+SR = "https://edge1.sr.se/"
 CHANNELS = [
-    {"id": 206, "name": "P4 Sjuhärad"},
-    {"id": 164, "name": "P3"},
-    {"id": 163, "name": "P2"},
-    {"id": 132, "name": "P1"},
-    {"id": 2755, "name": "Radioapans knattekanal"},
+    {"id": 206, "name": "P4 Sjuhärad", "url": SR + "p4sju-mp3-96"},
+    {"id": 164, "name": "P3", "url": SR + "p3-mp3-96"},
+    {"id": 163, "name": "P2", "url": SR + "p2-mp3-96"},
+    {"id": 132, "name": "P1", "url": SR + "p1-mp3-96"},
+    {"id": 2755, "name": "Radioapans knattekanal", "url": SR + "knattekanalen-mp3-96"},
     {"name": "Lugna Favoriter", "url": "https://fm03-ice.stream.khz.se/fm03_mp3"},
     {"name": "Bandit Rock", "url": "https://fm02-ice.stream.khz.se/fm02_mp3"},
     {"name": "Yoga Chill", "url": "http://178.32.111.41:8027/stream-128kmp3-YogaChill"},
