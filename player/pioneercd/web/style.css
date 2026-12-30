@@ -182,22 +182,22 @@ i.hole.in { background: currentColor; }
 .holes i.in { background: var(--ink); border-color: var(--ink); }
 .under { padding: 14px 20px 18px; display: flex; justify-content: center; }
 
-/* ---- a password: what is typed, and the keys ---- */
-.password { padding: 14px 16px 12px; gap: 10px; }
-.entry { flex: none; display: flex; align-items: flex-end; gap: 14px; }
-.entry .what { flex: 1; min-width: 0; }
-.typed { margin-top: 4px; height: 52px; padding: 0 16px; display: flex; align-items: center; overflow: hidden; white-space: pre;
-  font: 400 24px/1 var(--font-mono); background: var(--paper-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-m);
-  justify-content: flex-start; }
-.typed.fel { border-color: var(--alarm); }
-.typed i { flex: none; width: 2px; height: 28px; margin-left: 2px; background: var(--ink); }
-.entry .label { white-space: normal; }
-.keys { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.keyrow { flex: 1; display: flex; gap: 6px; justify-content: center; }
-.key { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; font: 400 23px/1 var(--font-ui);
+/* ---- typing: what is typed, and the keys, as Pioneer TV's keyboard ---- */
+.entry { padding: 14px 18px 14px 16px; gap: 10px; }
+.keytop { flex: none; }
+.keytop .label { display: block; margin-bottom: 4px; white-space: normal; }
+.keytop .label.fel { color: var(--alarm); }
+.keyfield { height: 56px; padding: 0 16px; display: flex; align-items: center; overflow: hidden; white-space: pre;
+  font: 400 24px/1 var(--font-ui); background: var(--paper-sunken); border: 1px solid var(--line); border-radius: var(--radius-m); }
+.keyfield i { flex: none; width: 2px; height: 30px; margin: 0 1px; background: var(--ochre); outline: 1px solid var(--ink); }
+.keys { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.keyrow { flex: 1; display: flex; gap: 8px; }
+.key { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; font: 600 23px/1 var(--font-ui);
   background: var(--paper-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-s); }
-.key:active { background: var(--ochre); border-color: var(--ochre); }
-.key.wide { flex: 1.6 1 0; font-size: 18px; background: var(--paper-sunken); }
-.key.on { background: var(--ochre); border-color: var(--ochre); }
-.key.space { flex: 0 1 52%; }
+/* The key under the finger: ink, like a pressed key. */
+.key:active { background: var(--surface-ink); border-color: var(--surface-ink); color: var(--on-dark); }
+.key.word { font: 400 14px/1 var(--font-mono); letter-spacing: 0.1em; }
+.key.accent, .key.on { background: var(--ochre); border-color: var(--ochre); color: var(--on-ochre); }
+.key.accent { font: 600 19px/1 var(--font-ui); letter-spacing: 0; }
+.key[disabled] { background: var(--paper-sunken); border-color: var(--line); color: var(--ink-faint); }
 .key .icon { font-size: 26px; }

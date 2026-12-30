@@ -27,6 +27,11 @@ class Bluetooth:
     def _adapter(self, prop, value):
         self.bus.get_object(BLUEZ, ADAPTER).Set("org.bluez.Adapter1", prop, value, dbus_interface=PROPS)
 
+    def rename(self, name):
+        """The name phones see, from now on."""
+        self.name = name
+        self._adapter("Alias", dbus.String(name))
+
     def visible(self, on):
         """Powers the adapter and lets phones find and pair with it, or stops that."""
         self._adapter("Powered", dbus.Boolean(True))

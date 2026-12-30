@@ -36,14 +36,15 @@ def clock(seconds):
 
 class Settings:
     """What the config's [player] table sets (see config.example.toml). The volume,
-    the screen's brightness, which way up it is, when it sleeps and what the home
-    page shows are also set on the screen (Inställningar), and
+    the screen's brightness, which way up it is, when it sleeps, what the home
+    page shows and the Bluetooth name are also set on the screen (Inställningar), and
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
                 "bluetooth_boost": 8, "flipped": 0,
+                "bluetooth_name": "Pioneer Pickup",
                 "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
     SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
-    KEPT = ("volume", "brightness", "flipped", "sleep_minutes") + tuple("show_" + s for s in SOURCES)
+    KEPT = ("volume", "brightness", "flipped", "sleep_minutes", "bluetooth_name") + tuple("show_" + s for s in SOURCES)
 
     def __init__(self, path, config=None):
         self.path = path
@@ -51,7 +52,8 @@ class Settings:
         try:
             with open(path) as f:
                 kept = json.load(f)
-            self.values.update({k: int(kept[k]) for k in self.KEPT if k in kept})
+            # What is kept is of the kind its default is: numbers, and the Bluetooth name.
+            self.values.update({k: type(self.DEFAULTS[k])(kept[k]) for k in self.KEPT if k in kept})
         except (OSError, ValueError, TypeError):
             pass
 
@@ -208,7 +210,7 @@ class App:
                                    for i, ch in enumerate(self.channels)]},
             "cd": disc,
             "library": bool(self.jf),
-            "bluetooth": {"available": bool(self.bt), "name": self.bt.name if self.bt else "",
+            "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
         }
 
@@ -352,6 +354,15 @@ class App:
         if source not in Settings.SOURCES:
             raise ValueError(source)
         self.settings.set("show_" + source, 0 if self.settings["show_" + source] else 1)
+
+    def do_bluetooth_name(self, name):
+        """The name phones see this player as."""
+        name = " ".join(str(name).split())[:32]
+        if not name:
+            raise ValueError("empty name")
+        self.settings.set("bluetooth_name", name)
+        if self.bt:
+            self.bt.rename(name)
 
     def do_flip(self):
         """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""

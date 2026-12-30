@@ -31,7 +31,7 @@ def main():
     volume = Volume(min(settings["volume"], settings["volume_cap"]))
     try:
         from .bluetooth import Bluetooth
-        bt = Bluetooth()
+        bt = Bluetooth(settings["bluetooth_name"])
         bt.visible(False)
     except Exception as e:          # no adapter, or BlueZ not running: Blåtand says so
         print("bluetooth:", repr(e), flush=True)

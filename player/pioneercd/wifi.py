@@ -6,6 +6,7 @@ never printed.
 """
 import re
 import subprocess
+import time
 
 
 def _nmcli(*args, timeout=20):
@@ -18,17 +19,26 @@ def _fields(line):
 
 
 def saved():
-    """The names of the Wi-Fi networks NetworkManager has saved."""
+    """The Wi-Fi networks NetworkManager has saved: {the network's name (SSID): the saved
+    connection's name}. The two often differ ("Storken" saved as "Storken surfzon")."""
     out = _nmcli("-t", "-f", "NAME,TYPE", "connection", "show").stdout
-    return {f[0] for f in map(_fields, out.splitlines()) if len(f) == 2 and f[1] == "802-11-wireless"}
+    found = {}
+    for f in map(_fields, out.splitlines()):
+        if len(f) == 2 and f[1] == "802-11-wireless":
+            ssid = _nmcli("-g", "802-11-wireless.ssid", "connection", "show", f[0]).stdout.strip()
+            found[ssid.replace("\\:", ":") or f[0]] = f[0]
+    return found
 
 
 def networks(rescan=True):
     """The networks in reach, the one in use first, then the saved ones, then by strength:
     [{"ssid", "signal" (0–100), "secure", "saved", "active"}]. A name heard from several
-    places is listed once, at its strongest."""
-    out = _nmcli("-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",
-                 "--rescan", "yes" if rescan else "no", timeout=30).stdout
+    places is listed once, at its strongest. With rescan the radio listens anew first,
+    which takes a few seconds: a phone's hotspot just turned on is not in the old list."""
+    if rescan:
+        _nmcli("device", "wifi", "rescan")
+        time.sleep(4)
+    out = _nmcli("-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no").stdout
     known, found = saved(), {}
     for f in map(_fields, out.splitlines()):
         if len(f) != 4 or not f[1]:
@@ -44,11 +54,12 @@ def networks(rescan=True):
 def connect(ssid, password=None):
     """Joins a network: a saved one as it is saved, another with the password (None for an
     open one). True if it is joined. A network that could not be joined is not kept."""
-    if not password and ssid in saved():
-        return _nmcli("connection", "up", "id", ssid, timeout=60).returncode == 0
+    known = saved()
+    if not password and ssid in known:
+        return _nmcli("connection", "up", "id", known[ssid], timeout=60).returncode == 0
     args = ["device", "wifi", "connect", ssid] + (["password", password] if password else [])
-    before = saved()
     ok = _nmcli(*args, timeout=60).returncode == 0
-    if not ok and ssid in saved() - before:
-        _nmcli("connection", "delete", "id", ssid)      # the wrong password, most likely
+    if not ok:
+        for name in set(saved().values()) - set(known.values()):
+            _nmcli("connection", "delete", "id", name)      # the wrong password, most likely
     return ok

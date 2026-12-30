@@ -112,7 +112,7 @@ class Jellyfin:
 class Phone:
     name = "Pioneer CD"
     state = {}
-    visible = poll = control = lambda self, *a: {}
+    visible = poll = control = rename = lambda self, *a: {}
     online = staticmethod(lambda: True)
 
 
