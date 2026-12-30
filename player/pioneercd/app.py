@@ -498,8 +498,9 @@ class App:
         """A track of one of the library's lists the screen has asked for; title is the list's
         name, via the way in on the home page it was found by (albums, artists, …)."""
         tracks = self.lists.get(list)
-        if tracks is None and list == safe_name(list):       # shown from what the screen kept: ours is on the card
-            tracks = (self._kept_on_disk(list) or {}).get("tracks")
+        if tracks is None and list == safe_name(list):       # shown from what the screen kept: ours is on the disk, or the card
+            kind, _, item = list.partition("/")
+            tracks = self.disk.items(kind, item or None) if self.disk.ready() else (self._kept_on_disk(list) or {}).get("tracks")
         if tracks:
             self.play_tracks(tracks, int(index) % len(tracks), str(title), str(via))
 
@@ -714,6 +715,8 @@ class App:
                 was, self.server = self.server, bool(self.jf) and wifi.online() and self.jf.reachable()
                 if self.server and (not was or os.path.exists(self.waiting_plays)):
                     self.send_plays()
+                if self.server and self.disk.interrupted():
+                    self.disk.start()       # a sync cut off by a restart goes on
                 time.sleep(15)
         threading.Thread(target=run, daemon=True).start()
 

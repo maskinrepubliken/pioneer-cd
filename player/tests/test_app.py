@@ -219,3 +219,22 @@ def test_a_play_with_no_server_waits_and_is_sent_later(tmp_path):
     app.server = True
     app.send_plays()
     assert len(sent) == 1 and sent[0][1] and app.sync_state()["plays"] == 0
+
+
+def test_a_disc_saved_here_is_in_the_library_until_the_server_has_it(tmp_path):
+    import json
+    app = synced(tmp_path)
+    folder = tmp_path / "cd-rips" / "disc1" / "Okänd artist" / "Skiva 1"
+    folder.mkdir(parents=True)
+    (folder / "01 Spår 1.mp3").write_bytes(b"x")
+    (tmp_path / "cd-rips" / "disc1" / "saved.json").write_text(json.dumps({
+        "discid": "disc1", "folders": ["Okänd artist", "Skiva 1"], "title": "Skiva 1", "artist": "", "year": "",
+        "named": False, "saved": "2026-12-30T12:00:00+0100",
+        "tracks": [{"number": 1, "title": "Spår 1", "artist": "", "seconds": 180, "file": "01 Spår 1.mp3"}]}))
+    albums = app.library("albums")["rows"]
+    mine = next(r for r in albums if r["label"] == "Skiva 1")
+    page = app.library("album", mine["open"].split("/")[1])
+    app.do("play", {"list": page["play"], "index": 0}, 1)
+    assert app.mpv.urls == [str(folder / "01 Spår 1.mp3")]
+    assert app.ripper.state_of("disc1") == "sparad" and app.ripper.waiting() == []      # no server set to send to
+    assert [r["label"] for r in app.library("added")["rows"]][0] == "Skiva 1"

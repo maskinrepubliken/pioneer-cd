@@ -15,6 +15,7 @@ wired, and how to check each step. The software side is in the [README](../READM
 | Raspberry Pi 4 | the player | Raspberry Pi OS Lite, 64-bit, Trixie. Never overclocked. |
 | Raspberry Pi Touch Display, 7" | screen and touch | the first official one: 800×480, on the DSI port. Not the Touch Display 2, which needs other settings. |
 | Laptop DVD drive in a USB–SATA case | CD | The case has two USB plugs: data and extra power |
+| USB SSD, 250 GB | a copy of the library | optional: for playing with no network. ext4, labelled `PICKUP` (see the README) |
 | Power adapter, 12 V 3.33 A (40 W) | all power | |
 | DC jack (female) with screw terminal | 12 V onto wires | + and − marked on the terminal |
 | 2 lever connectors (Wago, 3 openings) | joins the wires | one for plus, one for minus |
@@ -154,6 +155,7 @@ out of the one speaker.
 | GPIO pins 2 and 6 | 5 V and ground to the display |
 | Headphone jack | the cable to the amplifier |
 | USB port | CD drive, data plug |
+| USB port (a blue one) | the SSD |
 | Wi-Fi, Bluetooth (built in) | networks; a phone's sound and hotspot |
 
 The HDMI ports are not used.
@@ -170,3 +172,5 @@ The HDMI ports are not used.
 | No sound | the radio is not on PU; or the volume on the screen; or a USB sound card was unplugged after the install (run install.sh again) |
 | Sound from one side only, or thin | Mono-ljud is off |
 | Hum | the audio cable runs along the 12 V wires; move it apart |
+| The disk drops out, or the Pi restarts, when the CD spins up | the SSD and the drive together draw more than the Pi's USB ports give (1.2 A in all): give the SSD a powered hub, or its own 5 V |
+| Synk says Ingen disk | the disk is not plugged in, or not labelled `PICKUP`; `lsblk -o NAME,LABEL` |

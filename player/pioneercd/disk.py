@@ -8,7 +8,8 @@ the library is browsed and played with no network at all. A sync brings it up
 to date: it asks Jellyfin for everything, fetches the files that are missing
 and removes the ones that are gone. It is started by hand (the Synk page):
 the server can be reached from anywhere, and over a phone's hotspot a sync
-could cost gigabytes.
+could cost gigabytes. One cut off by a restart or a power cut goes on by
+itself when the server next answers.
 
 With a disk that has an index, the library on the screen is the disk's: the
 same with and without a network. What is new on the server comes with the
@@ -208,11 +209,18 @@ class Disk:
             self.stop.clear()
         threading.Thread(target=self._work, args=(fetch,), daemon=True).start()
 
+    def interrupted(self):
+        """Whether a sync was cut off by a restart or a power cut, and should go on."""
+        return self.there() and os.path.exists(os.path.join(self.path, "syncing")) and not self.status["running"]
+
     def _work(self, fetch):
         st = self.status
+        mark = os.path.join(self.path, "syncing")
         def say(phase, done=0, total=0):
             st.update(phase=phase, done=done, total=total)
         try:
+            if fetch:
+                open(mark, "w").close()        # so a sync cut off by a restart goes on by itself
             if fetch and self.before:
                 self.before(say)
             index = self._everything(say)
@@ -245,6 +253,9 @@ class Disk:
             print("disk: sync:", repr(e), flush=True)
             st["error"] = "Disken är full" if isinstance(e, OSError) and e.errno == 28 else "Servern svarar inte"
         finally:
+            # Stopped by hand, ended or failed: not to be taken up again. Cut off, the mark stays.
+            if fetch and os.path.exists(mark):
+                os.remove(mark)
             st.update(running=False, phase="")
 
     def _download(self, track):
