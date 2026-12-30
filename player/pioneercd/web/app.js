@@ -94,8 +94,19 @@ const letterOf = (name) => { const c = name.slice(0, 1).toUpperCase(); return /\
 const ART_OF = { cd: "cd", radio: "radio", bluetooth: "bluetooth", library: "albums" };
 function cover(src, name, source) {
   const under = name == null ? art(ART_OF[source] || "albums") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
-  return `<div class="cover">${under}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>`;
+  return `<div class="cover">${under}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="lost(this)">` : ""}</div>`;
 }
+
+// The pictures the player did not have: Spelas nu and the resting screen are
+// set without a cover then, not with a stand-in.
+const missing = new Set();
+function lost(img) {
+  missing.add(img.getAttribute("src").split("?")[0]);
+  img.remove();
+  drawn = restDrawn = "";
+  draw();
+}
+const hasCover = (p) => !!p.cover && !missing.has(p.cover);
 
 function message(sentence, hint = "", extra = "", fel = false) {
   return `<div class="message${fel ? " fel" : ""}"><p class="sentence">${esc(sentence)}</p>${hint ? `<p class="hint">${esc(hint)}</p>` : ""}${extra}</div>`;
@@ -142,7 +153,7 @@ function viewHome() {
   const p = state.playing, d = state.cd, b = state.bluetooth;
   const tile = (attr, name, symbol, note, off, on) => off
     ? `<div class="card tile off">${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
-    : `<button class="card tile${on ? " on" : ""}${on && p && !p.paused ? " lit" : ""}" ${attr}>${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
+    : `<button class="card tile${on ? " on" : ""}" data-lamp="${on ? "on" : "off"}" data-lamp-id="tile:${symbol}" ${attr}>${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const way = (path) => {
@@ -180,15 +191,16 @@ function viewNow() {
             <button class="round" data-hold="skip" data-every="300" data-args='{"seconds":10}' aria-label="Tio sekunder framåt">+10</button></div>`
         : `<div class="seek"><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>`) : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
-  const html = `<section class="now" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
-    <div class="left">
-      ${cover(p.cover, null, p.source)}
-      <div class="transport">
+  const transport = `<div class="transport">
         <button class="round" data-do="step" data-args='{"delta":-1}' aria-label="Föregående">${icon("prev", true)}</button>
         <button class="round main" data-do="toggle" aria-label="Spela eller pausa">${icon(mainIcon(p), mainIcon(p) !== "pause")}</button>
         <button class="round" data-do="step" data-args='{"delta":1}' aria-label="Nästa">${icon("next", true)}</button>
-      </div>
-    </div>
+      </div>`;
+  // With no cover there is no picture standing in for it: the words are set in the
+  // middle, the buttons under them. With little to say (the radio), they sit mid-height.
+  const bare = !hasCover(p);
+  const html = `<section class="now${bare ? " bare" : ""}${p.live || (!queue && !p.duration) ? " sparse" : ""}" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
+    ${bare ? "" : `<div class="left">${cover(p.cover, null, p.source)}${transport}</div>`}
     <div class="text">
       <div class="eyebrow">${esc(eyebrow)}</div>
       <h1>${esc(p.title)}</h1>
@@ -197,6 +209,7 @@ function viewNow() {
       ${queue}
       <div class="foot">${foot}</div>
     </div>
+    ${bare ? transport : ""}
     <div class="modes">
       <button class="knapp${p.liked ? " on" : ""}" data-do="like" data-off>${icon("star", p.liked)}Minns</button>
       ${can("shuffle") ? `<button class="knapp${o.shuffle ? " on" : ""}" data-do="shuffle" data-off>${icon("shuffle")}${o.shuffle ? "Blandar" : "Blanda"}</button>` : ""}
@@ -206,7 +219,7 @@ function viewNow() {
   </section>`;
   // Drawn anew when anything but the time changes; the time only moves the line.
   return {
-    key: JSON.stringify([{ ...p, position: 0 }, o, state.theme]), html, update() {
+    key: JSON.stringify([{ ...p, position: 0 }, o, state.theme, bare]), html, update() {
       if (p.live || !p.duration || seeking) return;
       $("#pos").textContent = clock(p.position);
       $("#dur").textContent = clock(p.duration);
@@ -220,7 +233,7 @@ function viewRadio() {
   const html = `<div class="page">
     <div class="head"><div class="titles"><h2>Radio</h2></div></div>
     <div class="scroll"><div class="grid">${r.channels.map((ch, i) => `
-      <button class="card channel${i === r.channel ? " on" : ""}" data-do="radio" data-args='{"index":${i}}' data-then="now">
+      <button class="card channel${i === r.channel ? " on" : ""}" data-lamp="${i === r.channel ? "on" : "off"}" data-lamp-id="channel:${i}" data-do="radio" data-args='{"index":${i}}' data-then="now">
         <span class="label live">${i === r.channel ? "Spelar" : "Direkt"}</span>
         <span class="name">${esc(ch.name)}</span>
         <span class="air">${esc(ch.now)}</span>
@@ -249,7 +262,7 @@ function viewCd() {
       <div class="titles"><h2>${esc(d.title)}</h2><div class="sub">${esc([d.artist, d.year].filter(Boolean).join(" · "))}</div></div>${save}
       <button class="round" data-do="eject" aria-label="Mata ut skivan">${icon("eject")}</button></div>
     <div class="scroll"><div class="rows">${d.tracks.map((t, i) => `
-      <button class="row${i === d.track ? " on" : ""}" data-do="cd" data-args='{"index":${i}}' data-then="now">
+      <button class="row${i === d.track ? " on" : ""}" data-lamp="${i === d.track ? "on" : "off"}" data-lamp-id="track:${i}" data-do="cd" data-args='{"index":${i}}' data-then="now">
         ${i === d.track ? `<span class="hole"></span>` : `<span class="num">${t.number}</span>`}
         <span class="text"><div class="title">${esc(t.title)}</div></span>
         <span class="value">${i === d.track ? "SPELAR · " : ""}${t.time}</span>
@@ -376,7 +389,7 @@ function viewWifi() {
   const rows = wifi.networks.map((n) => {
     const word = wifi.joining === n.ssid ? "Ansluter" : n.active ? "Ansluten" : wifi.failed === n.ssid ? "Fel: gick inte att ansluta"
       : n.saved ? "Sparat" : n.secure ? "Lösenord krävs" : "Öppet";
-    return `<button class="row${n.active ? " on" : ""}" data-join="${esc(n.ssid)}"${n.secure && !n.saved ? " data-secure" : ""}>
+    return `<button class="row${n.active ? " on" : ""}" data-lamp="${n.active ? "on" : "off"}" data-lamp-id="wifi:${esc(n.ssid)}" data-join="${esc(n.ssid)}"${n.secure && !n.saved ? " data-secure" : ""}>
       ${n.active ? `<span class="hole"></span>` : ""}
       <span class="text"><div class="title">${esc(n.ssid)}</div></span>
       <span class="value">${word.toUpperCase()}</span>${holes(n.signal)}
@@ -513,31 +526,52 @@ const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, libr
 
 // Resting: nothing was touched for a while, but it plays. On black, the cover,
 // and under it the player's name between lines stepped as on a 1930s radio. A
-// touch turns the cover over: on its back is what plays (its name, by whom,
-// from what, and where it plays from). After a while it turns back by
-// itself; a touch more, anywhere, and the page is back.
+// touch turns the cover over: on its back is what plays, a row a thing. After
+// a while it turns back by itself; a touch more, anywhere, and the page is
+// back. With no cover there is nothing to turn: what plays is all there is.
 const REST_TOLD = 12000;
 let restDrawn = "", restTold = 0;
 const DECO = [150, 110, 70].map((w, i) => `<i style="width:${w}px;top:${6 + i * 9}px"></i>`).join("");
+
+function told(p) {
+  const rows = p.source === "radio"
+    ? [["Kanal", p.label], ["Program", p.title !== p.label ? p.title : ""], ["Tid", p.subtitle], ["Sedan", p.next]]
+    : [["Titel", p.title], ["Artist", p.subtitle], ["Album", p.line],
+       ["Från", [SOURCES[p.source], p.list && p.list !== p.line ? p.list : ""].filter(Boolean).join(" · ")],
+       [p.source === "bluetooth" ? "Telefon" : "Spår", p.label], ["Sedan", (p.queue || [])[0]?.title]];
+  return rows.filter(([, value]) => value).map(([name, value], i) =>
+    `<div class="fact${i ? "" : " first"}"><span>${name}</span><b>${esc(value)}</b></div>`).join("");
+}
+
 function drawRest(p) {
   const rest = $("#rest");
   rest.hidden = !state.resting || !p;
-  if (rest.hidden) { restDrawn = ""; restTold = 0; rest.classList.remove("told"); return; }
-  const key = JSON.stringify([p.cover, state.bluetooth.name]);
+  if (rest.hidden) { restDrawn = ""; restTold = 0; rest.className = ""; return; }
+  const bare = !hasCover(p);
+  const facts = told(p);
+  const key = JSON.stringify([bare, p.cover, state.bluetooth.name]);
   if (key !== restDrawn) {
     restDrawn = key;
-    rest.innerHTML = `<div class="turn"><div class="faces">${cover(p.cover, null, p.source)}
-        <div class="what"><span class="from"></span><b></b><span class="by"></span><span class="of"></span></div></div></div>
+    rest.innerHTML = `${bare ? `<div class="what"></div>` : `<div class="turn"><div class="faces">${cover(p.cover, null, p.source)}<div class="what"></div></div></div>`}
       <div class="dial"><span class="deco left">${DECO}</span><span class="name">${esc(state.bluetooth.name)}</span><span class="deco right">${DECO}</span></div>`;
   }
-  const say = (sel, text) => { if ($(sel, rest).textContent !== text) $(sel, rest).textContent = text || ""; };
-  say(".from", [SOURCES[p.source], p.list && p.list !== p.line ? p.list : "", p.label].filter(Boolean).join(" · "));
-  say("b", p.title);
-  say(".by", p.subtitle);
-  say(".of", p.line || p.next || "");
-  rest.classList.toggle("told", Date.now() - restTold < REST_TOLD);
+  if ($(".what", rest).innerHTML !== facts) $(".what", rest).innerHTML = facts;
+  rest.className = bare ? "bare" : Date.now() - restTold < REST_TOLD ? "told" : "";
 }
 setInterval(() => state && state.resting && draw(), 500);      // the cover turns back by itself
+
+// What is chosen has a lamp behind it in the Philips look (philips.css). It
+// comes on and goes out slowly: the page is drawn anew when anything changes,
+// so what was lit is remembered, and what has just changed is told to fade.
+const lit = new Set();
+function lamps() {
+  for (const el of document.querySelectorAll("[data-lamp]")) {
+    const id = el.dataset.lampId, on = el.dataset.lamp === "on";
+    if (on && !lit.has(id)) el.classList.add("in");
+    if (!on && lit.has(id)) el.classList.add("out");
+    on ? lit.add(id) : lit.delete(id);
+  }
+}
 
 let railDrawn = "";
 function draw() {
@@ -559,6 +593,7 @@ function draw() {
     drawn = here().view + view.key;
     $("#view").innerHTML = view.html;
     view.after?.();
+    lamps();
   }
   view.update?.();
 }
@@ -702,7 +737,8 @@ const over = (e) => { e.preventDefault(); e.stopPropagation(); swallow = Infinit
 $("#sleep").addEventListener("pointerdown", (e) => { over(e); send("touch"); });
 $("#rest").addEventListener("pointerdown", (e) => {
   over(e);
-  if (Date.now() - restTold < REST_TOLD) return send("touch");     // the second touch: back to the page
+  // The second touch, or the first when there is no cover to turn over: back to the page.
+  if (Date.now() - restTold < REST_TOLD || $("#rest").className === "bare") return send("touch");
   restTold = Date.now();
   draw();
 });
