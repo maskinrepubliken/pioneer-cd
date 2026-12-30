@@ -150,6 +150,7 @@ class App:
         self.channel = next((i for i, ch in enumerate(self.channels) if ch["name"] == start), 0)
         self.playing = None         # "radio", "jellyfin", "cd" or None: what mpv plays
         self.queue = []
+        self.queue_title = ""
         self.counted = set()        # queue positions already counted as played in Jellyfin
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
         self.covers = collections.OrderedDict()  # pictures fetched, by their address on the screen
@@ -258,7 +259,7 @@ class App:
                 return None
             t = self.queue[min(i, len(self.queue) - 1)]
             return {"source": "library", "label": f"{i + 1} av {len(self.queue)}", "title": t.get("Name", ""),
-                    "subtitle": jellyfin.artist(t), "line": t.get("Album") or "",
+                    "subtitle": jellyfin.artist(t), "line": t.get("Album") or "", "list": self.queue_title,
                     "cover": f"/cover/library/{t.get('AlbumId') or t['Id']}",
                     "position": round(p.get("time-pos") or 0), "duration": round(p.get("duration") or jellyfin.seconds(t)),
                     "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
@@ -409,11 +410,11 @@ class App:
         if self.cd_album:
             self.play_cd(int(index) % len(self.cd_album["tracks"]))
 
-    def do_play(self, list, index):
-        """A track of one of the library's lists the screen has asked for."""
+    def do_play(self, list, index, title=""):
+        """A track of one of the library's lists the screen has asked for; title is the list's name."""
         tracks = self.lists.get(list)
         if tracks:
-            self.play_tracks(tracks, int(index) % len(tracks))
+            self.play_tracks(tracks, int(index) % len(tracks), str(title))
 
     def do_eject(self):
         """Opens the tray. The disc stops first, and the drive is let go of, or it will not open."""
@@ -429,7 +430,7 @@ class App:
                 print("cd eject:", repr(e), flush=True)
         threading.Thread(target=run, daemon=True).start()
 
-    def play_item(self, kind, item, shuffle=False):
+    def play_item(self, kind, item, shuffle=False, title=""):
         """An album or a playlist from its start, or shuffled, without opening it first.
         Called without the lock: it asks Jellyfin for the tracks."""
         page = self.library(kind, item)
@@ -439,24 +440,41 @@ class App:
                 return
             if shuffle:
                 random.shuffle(tracks)
-            self.play_tracks(tracks, 0)
+            self.play_tracks(tracks, 0, title)
             if shuffle:
                 self.shuffled, self.unshuffled = True, list(self.lists[page["play"]])
 
-    def do_like(self):
-        self.forget() if self.liked() else self.like()
+    # Minns, Blanda, Upprepa and Sovtimer: a touch steps or turns; held (off), each is turned off.
+    def do_like(self, off=False):
+        if self.liked():
+            self.forget()
+        elif not off:
+            self.like()
 
-    def do_shuffle(self):
-        self.toggle_shuffle()
+    def do_shuffle(self, off=False):
+        if not off or self.shuffled:
+            self.toggle_shuffle()
 
-    def do_repeat(self):
-        self.cycle_repeat()
+    def do_repeat(self, off=False):
+        if off:
+            self.repeat = "no"
+            self.mpv.set("loop-file", "no")
+            self.mpv.set("loop-playlist", "no")
+        else:
+            self.cycle_repeat()
 
-    def do_timer(self):
-        self.cycle_timer()
+    def do_timer(self, off=False):
+        if off:
+            self.timer_end = None
+            if self.volume.fade:
+                self.volume.fade = 0
+                self.volume.apply()
+        else:
+            self.cycle_timer()
 
     def do_sleep(self):
-        self.go_to_sleep()
+        """The power button: while something plays the screen rests, else it goes dark."""
+        self.rest() if self.sounding() else self.go_to_sleep()
 
     def do_save(self):
         if self.cd_album:
@@ -531,8 +549,9 @@ class App:
                 self.covers.popitem(last=False)
         return found
 
-    def play_tracks(self, tracks, start):
+    def play_tracks(self, tracks, start, title=""):
         self.pause_phone()
+        self.queue_title = title        # the list's name: a playlist's, an album's
         self.shuffled, self.unshuffled = False, []
         self.queue = tracks
         self.counted = set()

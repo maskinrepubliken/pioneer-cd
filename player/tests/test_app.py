@@ -125,3 +125,26 @@ def test_a_function_off_stops_and_does_nothing(tmp_path):
     app.do("show", {"source": "radio"}, 4)
     app.do("radio", {"index": 3}, 5)
     assert app.state(5)["playing"]["label"] == "P1"
+
+
+def test_the_power_button_rests_while_it_plays(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 3}, 1)
+    app.do("sleep", {}, 2)
+    assert app.resting and not app.asleep
+    app.do("touch", {}, 3)
+    app.do("toggle", {}, 4)
+    app.do("sleep", {}, 5)
+    assert app.asleep and not app.resting
+
+
+def test_held_a_mode_is_turned_off(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 3}, 1)
+    app.do("timer", {}, 2)
+    app.do("like", {}, 3)
+    app.do("timer", {"off": True}, 4)
+    app.do("like", {"off": True}, 5)
+    app.do("like", {"off": True}, 6)        # off stays off
+    state = app.state(6)
+    assert state["options"]["timer"] == 0 and not state["playing"]["liked"]

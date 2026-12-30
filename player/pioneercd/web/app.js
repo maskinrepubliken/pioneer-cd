@@ -107,7 +107,8 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 
 // Back (home, when that is where back goes; held, it always goes home), with
 // the settings under it on the home page; then what plays: its picture, which
-// opens Spelas nu, and pause or play. At the foot the screen's light.
+// opens Spelas nu, and pause or play (not on Spelas nu itself, which has
+// both). At the foot the screen's light.
 function rail() {
   const p = state.playing;
   const atHome = trail.length === 1;
@@ -120,7 +121,7 @@ function rail() {
       ${atHome ? `<button class="round" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>` : ""}
     </div>
     <div class="group">
-      ${p ? `<button class="round art${now ? " on" : ""}" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
+      ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
              <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="${p.paused ? "Spela" : "Pausa"}">${icon(main, main !== "pause")}</button>`
       : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
     </div>
@@ -193,10 +194,10 @@ function viewNow() {
       <div class="foot">${foot}</div>
     </div>
     <div class="modes">
-      <button class="knapp${p.liked ? " on" : ""}" data-do="like">${icon("star", p.liked)}Minns</button>
-      ${can("shuffle") ? `<button class="knapp${o.shuffle ? " on" : ""}" data-do="shuffle">${icon("shuffle")}${o.shuffle ? "Blandar" : "Blanda"}</button>` : ""}
-      ${can("repeat") ? `<button class="knapp${o.repeat !== "no" ? " on" : ""}" data-do="repeat">${icon("repeat")}${repeat}</button>` : ""}
-      <button class="knapp${o.timer ? " on" : ""}" data-do="timer">${icon("clock")}${o.timer ? `${o.timer} min` : "Sovtimer"}</button>
+      <button class="knapp${p.liked ? " on" : ""}" data-do="like" data-off>${icon("star", p.liked)}Minns</button>
+      ${can("shuffle") ? `<button class="knapp${o.shuffle ? " on" : ""}" data-do="shuffle" data-off>${icon("shuffle")}${o.shuffle ? "Blandar" : "Blanda"}</button>` : ""}
+      ${can("repeat") ? `<button class="knapp${o.repeat !== "no" ? " on" : ""}" data-do="repeat" data-off>${icon("repeat")}${repeat}</button>` : ""}
+      <button class="knapp${o.timer ? " on" : ""}" data-do="timer" data-off>${icon("clock")}${o.timer ? `${o.timer} min` : "Sovtimer"}</button>
     </div>
   </section>`;
   // Drawn anew when anything but the time changes; the time only moves the line.
@@ -270,13 +271,13 @@ function viewLibrary() {
   const playable = (r) => r.open && /^(album|playlist)\//.test(r.open);
   const rows = page.rows.map((r, i) => `
     <div class="row" data-letter="${esc(letterOf(r.label))}">
-      <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i }))}' data-then="now"`}>
+      <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title }))}' data-then="now"`}>
         ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
         <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
         ${r.value ? `<span class="value">${esc(r.value)}</span>` : ""}${r.open && !playable(r) ? `<span class="more">${icon("back")}</span>` : ""}
       </button>
-      ${playable(r) ? `<button class="round" data-playitem="${esc(r.open)}" aria-label="Spela">${icon("play", true)}</button>
-        <button class="round" data-playitem="${esc(r.open)}" data-shuffle aria-label="Blanda">${icon("shuffle")}</button>` : ""}
+      ${playable(r) ? `<button class="round" data-playitem="${esc(r.open)}" data-title="${esc(r.label)}" aria-label="Spela">${icon("play", true)}</button>
+        <button class="round" data-playitem="${esc(r.open)}" data-title="${esc(r.label)}" data-shuffle aria-label="Blanda">${icon("shuffle")}</button>` : ""}
     </div>`).join("");
   const strip = letters.length ? `<div class="letters">${letters.map((l) => `<span>${esc(l)}</span>`).join("")}</div>` : "";
   return {
@@ -487,15 +488,26 @@ function press(k) {
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry };
 
 // Resting: nothing was touched for a while, but it plays. On black, the cover
-// and the player's name, nothing else.
-let restDrawn = "";
+// and the player's name between lines stepped as on a 1930s radio. A touch
+// shows what plays (its name, by whom, from what, and where it plays from) for
+// a while; a touch more, anywhere, and the page is back.
+let restDrawn = "", restTold = 0;
+const DECO = [150, 110, 70].map((w, i) => `<i style="width:${w}px;top:${6 + i * 9}px"></i>`).join("");
 function drawRest(p) {
   const rest = $("#rest");
   rest.hidden = !state.resting || !p;
-  const key = rest.hidden ? "" : JSON.stringify([p.cover, state.bluetooth.name]);
-  if (key && key !== restDrawn) rest.innerHTML = `${cover(p.cover)}<div class="dial">${esc(state.bluetooth.name)}</div>`;
+  if (rest.hidden) { restDrawn = ""; restTold = 0; return; }
+  const told = Date.now() - restTold < 20000;
+  const key = JSON.stringify([told, p.cover, state.bluetooth.name, told && [p.title, p.subtitle, p.line, p.list, p.label, p.next]]);
+  if (key === restDrawn) return;
   restDrawn = key;
+  const from = [SOURCES[p.source], p.list && p.list !== p.line ? p.list : "", p.label].filter(Boolean).join(" · ");
+  rest.className = told ? "told" : "";
+  rest.innerHTML = told
+    ? `${cover(p.cover)}<div class="what"><span class="from">${esc(from)}</span><b>${esc(p.title)}</b><span>${esc(p.subtitle)}</span><span class="of">${esc(p.line)}</span></div>`
+    : `${cover(p.cover)}<div class="dial"><span class="deco left">${DECO}</span><span class="name">${esc(state.bluetooth.name)}</span><span class="deco right">${DECO}</span></div>`;
 }
+setInterval(() => state && state.resting && draw(), 1000);      // what plays is put away again by itself
 
 let railDrawn = "";
 function draw() {
@@ -562,7 +574,7 @@ document.addEventListener("click", (e) => {
   if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; return draw(); }
   if ("search" in el.dataset) return searchWifi();
   if (el.dataset.playitem) {
-    fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset }) });
+    fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset, title: el.dataset.title }) });
     return go("now");
   }
   if ("name" in el.dataset) return type("Blåtandsnamn: så heter spelaren för telefoner", state.bluetooth.name, 1, (text) => { send("bluetooth_name", { name: text }); back(); });
@@ -577,6 +589,7 @@ document.addEventListener("click", (e) => {
   } else if (el.dataset.go) {
     go(el.dataset.go);
   } else if (el.dataset.do) {
+    if ("off" in el.dataset && turnedOff) return;       // it was held: turned off already
     send(el.dataset.do, JSON.parse(el.dataset.args || "{}"));
     if (el.dataset.then) go(el.dataset.then);
   } else if (el.dataset.open) {
@@ -585,6 +598,15 @@ document.addEventListener("click", (e) => {
     load(here());
   }
 });
+
+// Minns, Blanda, Upprepa and Sovtimer: held, each is turned off, whatever it was at.
+let offTimer = null, turnedOff = false;
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target.closest("[data-off]");
+  turnedOff = false;
+  if (el) offTimer = setTimeout(() => { turnedOff = true; send(el.dataset.do, { off: true }); }, 600);
+});
+for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(offTimer));
 
 // A stepper's button: a touch is one step, held it keeps going.
 let stepping = null;
@@ -638,7 +660,14 @@ document.addEventListener("pointermove", (e) => { if (e.buttons && e.target.clos
 document.addEventListener("pointerup", () => $(".bubble")?.remove());
 
 // Asleep or resting, the first touch only lights the screen. Awake, any touch keeps it lit.
-for (const id of ["#sleep", "#rest"]) $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); send("touch"); });
+$("#sleep").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); send("touch"); });
+$("#rest").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (Date.now() - restTold < 20000) return send("touch");     // the second touch: back to the page
+  restTold = Date.now();
+  draw();
+});
 let touched = 0;
 document.addEventListener("pointerdown", () => {
   if (Date.now() - touched > 5000) { touched = Date.now(); send("touch"); }

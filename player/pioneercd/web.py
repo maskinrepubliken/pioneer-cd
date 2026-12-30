@@ -92,7 +92,7 @@ def handler(app):
                         raise ValueError(kind)
                     with app.lock:
                         app.do("touch", {}, time.monotonic())
-                    app.play_item(kind, item, bool(body.get("shuffle")))
+                    app.play_item(kind, item, bool(body.get("shuffle")), str(body.get("title") or ""))
                     self.send(200, {})
                     return
                 action = body.pop("action")
