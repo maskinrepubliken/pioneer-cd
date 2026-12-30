@@ -105,6 +105,7 @@ class Jellyfin:
                 for i, s in enumerate(SONGS)]
 
     most_played = recently_played = lambda self: self.tracks({"Id": "a0"})
+    artist_tracks = lambda self, artist: [t for a in self.albums(artist) for t in self.tracks(a)]
     image = lambda self, item, width=480: picture(item)
     stream_url = lambda self, track: track["Id"]
     mark_played = lambda self, track: None

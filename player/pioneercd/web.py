@@ -86,9 +86,9 @@ def handler(app):
                         app.do("touch", {}, time.monotonic())
                     self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
                     return
-                if self.path == "/api/play":        # an album or a playlist, straight from a list
+                if self.path == "/api/play":        # an album, a playlist or an artist, straight from a list
                     kind, _, item = str(body["path"]).partition("/")
-                    if kind not in ("album", "playlist") or not item:
+                    if kind not in ("album", "playlist", "artist") or not item:
                         raise ValueError(kind)
                     with app.lock:
                         app.do("touch", {}, time.monotonic())

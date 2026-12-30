@@ -459,18 +459,23 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def play_item(self, kind, item, shuffle=False, title=""):
-        """An album or a playlist from its start, or shuffled, without opening it first.
-        Called without the lock: it asks Jellyfin for the tracks."""
-        page = self.library(kind, item)
+        """An album, a playlist or all of an artist from the start, or shuffled, without
+        opening it first. Called without the lock: it asks Jellyfin for the tracks."""
+        if kind == "artist":
+            if not self.on("library"):
+                raise ValueError("avstängd: library")
+            found = self.jf.artist_tracks(item)
+        else:
+            found = self.lists[self.library(kind, item)["play"]]
         with self.lock:
-            tracks = list(self.lists[page["play"]])
+            tracks = list(found)
             if not tracks:
                 return
             if shuffle:
                 random.shuffle(tracks)
             self.play_tracks(tracks, 0, title)
             if shuffle:
-                self.shuffled, self.unshuffled = True, list(self.lists[page["play"]])
+                self.shuffled, self.unshuffled = True, list(found)
 
     # Minns, Blanda, Upprepa and Sovtimer: a touch steps or turns; held (off), each is turned off.
     def do_like(self, off=False):

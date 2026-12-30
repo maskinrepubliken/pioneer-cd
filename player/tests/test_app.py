@@ -148,3 +148,10 @@ def test_held_a_mode_is_turned_off(tmp_path):
     app.do("like", {"off": True}, 6)        # off stays off
     state = app.state(6)
     assert state["options"]["timer"] == 0 and not state["playing"]["liked"]
+
+
+def test_all_of_an_artist_plays_from_the_list(tmp_path):
+    app = player(tmp_path)
+    app.play_item("artist", "Joni Mitchell", title="Joni Mitchell")
+    playing = app.state(1)["playing"]
+    assert (playing["label"], playing["subtitle"], playing["list"]) == ("1 av 16", "Joni Mitchell", "Joni Mitchell")

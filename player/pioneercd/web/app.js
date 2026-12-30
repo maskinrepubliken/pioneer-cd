@@ -270,9 +270,9 @@ function viewLibrary() {
   // A long list in order of name gets its letters down the side, to jump by.
   const letters = page.rows.length > 30 && page.sorted
     ? [...new Set(page.rows.map((r) => letterOf(r.label)))] : [];
-  // A row opens what it names (or plays it, if it is a song). An album or a
-  // playlist can also be played straight from here, from its start or shuffled.
-  const playable = (r) => r.open && /^(album|playlist)\//.test(r.open);
+  // A row opens what it names (or plays it, if it is a song). An album, a playlist
+  // or all of an artist can also be played straight from here, from the start or shuffled.
+  const playable = (r) => r.open && /^(album|playlist|artist)\//.test(r.open);
   const rows = page.rows.map((r, i) => `
     <div class="row" data-letter="${esc(letterOf(r.label))}">
       <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title }))}' data-then="now"`}>

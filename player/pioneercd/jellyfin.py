@@ -82,6 +82,11 @@ class Jellyfin:
         return self._items(ParentId=item["Id"], IncludeItemTypes="Audio",
                            SortBy="ParentIndexNumber,IndexNumber,SortName")
 
+    def artist_tracks(self, artist):
+        """All of an artist's songs, album by album."""
+        return self._items(ArtistIds=artist, IncludeItemTypes="Audio",
+                           SortBy="Album,ParentIndexNumber,IndexNumber,SortName")
+
     def media_updated(self, path):
         """Tells Jellyfin a folder on the server is new, so it reads it in."""
         body = json.dumps({"Updates": [{"Path": path, "UpdateType": "Created"}]}).encode()
