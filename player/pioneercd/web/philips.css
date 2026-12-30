@@ -1,0 +1,52 @@
+/* Pioneer Pickup's Philips theme: the page in the colours and the two typefaces
+   of the radio this player stands beside, a Philips B4X92A from 1959, taken
+   from a photograph of it. The page itself is Pioneer TV's still: the same
+   column, cards, capsules and marker. Only the tokens change, and a few sizes
+   the wider letters need.
+
+   The radio: a dial of black glass with its lettering in cream; station names
+   in round, bold capitals (here Jost) and band labels in wide ones (FM, MV, PU:
+   here Michroma); push-buttons of ivory plastic in a beige front; a red needle.
+   Black is the ground of every page and every card. The ivory of the buttons
+   is the one signal, where the design system has its ochre: what is chosen or
+   on looks like a key pressed. */
+[data-theme="philips"] {
+  --paper: #000000;             /* the ground: every page */
+  --paper-raised: #000000;      /* a card: black too, told from the ground by its line */
+  --paper-sunken: #100e0d;      /* the column, a field: the glass of the dial */
+  --paper-hover: #2b2624;       /* under the finger */
+  --ink: #e4d3aa;               /* the dial's lettering */
+  --ink-muted: #b9aa88;
+  --ink-faint: #8e846d;
+  --line: #3a3431;
+  --line-strong: #77706a;       /* the grey bars beside the station names */
+  --surface-ink: #000000;
+  --surface-forest: #663f2d;    /* the teak of the cabinet */
+  --surface-rust: #663f2d;
+  --ochre: #e2dace;             /* the ivory of the push-buttons: the signal */
+  --on-dark: #e4d3aa;
+  --on-ochre: #191717;
+  --link: #e4d3aa;
+  --alarm: #d9513d;             /* the needle */
+  --focus: #e2dace;
+  --focus-on-dark: #e2dace;
+  --font-display: "Jost", "Helvetica Neue", Arial, sans-serif;
+  --font-prose: "Jost", "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Jost", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Michroma", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Titles: the station names' capitals, bold, a little apart, where Rubik's are black and tight. */
+[data-theme="philips"] :is(.name, h1, h2, .bubble) { font-weight: 700; letter-spacing: 0.03em; }
+/* Michroma is wide: its labels and numbers a size down. */
+[data-theme="philips"] .label { font-size: 10px; letter-spacing: 0.14em; }
+[data-theme="philips"] .eyebrow { font: 400 11.5px/1.3 var(--font-mono); letter-spacing: 0.16em; }
+[data-theme="philips"] :is(.row .num, .row .value, .times, .letters) { font-size: 11.5px; }
+[data-theme="philips"] .setting .value { font-size: 20px; }
+[data-theme="philips"] .skip .round { font-size: 12px; }
+[data-theme="philips"] .key.word:not(.accent) { font-size: 10.5px; }
+/* The perforation is the design system's own motif, and not the radio's: a live channel has no line at all. */
+[data-theme="philips"] .perf { display: none; }
+/* What plays is set upright: the dial has no italic. */
+[data-theme="philips"] :is(.sentence, .line, .head .sub, .nothing) { font-style: normal; }
+[data-theme="philips"] .by, [data-theme="philips"] .after b, [data-theme="philips"] .channel .air { font-weight: 500; }

@@ -2,7 +2,9 @@
 # the first time; restart after a change: sudo systemctl restart pioneer-cd
 
 [player]
-# The screen's colours: "ink" (dark) or "paper" (light), as in Pioneer TV.
+# The screen's colours: "paper" (light) or "ink" (dark), as in Pioneer TV, or
+# "philips": black, with the colours and typefaces of a 1959 Philips radio.
+# Also set on the screen (Inställningar, Konfiguration).
 theme = "paper"
 # The highest the volume goes (0–100; 28 is the level that sounded right),
 # the screen's brightness (%), minutes without a press before the screen

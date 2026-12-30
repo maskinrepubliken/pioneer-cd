@@ -43,10 +43,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rest { position: fixed; inset: 0; z-index: 9; background: #000; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 26px; }
 #rest[hidden] { display: none; }
-#rest .cover { width: 320px; height: 320px; border-radius: 4px; background: #14100d; }
-#rest .cover .icon { color: #3f3934; }
+#rest .cover { width: 320px; height: 320px; border-radius: 4px; background: #100e0d; }
+#rest .cover .icon { color: #3a3431; }
 #rest .dial { max-width: 760px; font: 400 24px/1 "Michroma", var(--font-ui); letter-spacing: 0.18em; text-indent: 0.18em; text-transform: uppercase;
-  color: #dcc79a; white-space: nowrap; overflow: hidden; }
+  color: #e4d3aa; white-space: nowrap; overflow: hidden; }
 
 /* ---- capsules: primary ochre, secondary paper with a line-strong edge ---- */
 .knapp { height: 60px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;

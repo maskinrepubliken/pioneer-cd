@@ -48,7 +48,7 @@ class Settings:
                 "sleep_seconds": -1,        # set on the screen; until then, the config's sleep_minutes
                 "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
     SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
-    KEPT = ("volume", "brightness", "flipped", "sleep_seconds", "bluetooth_name") + tuple("show_" + s for s in SOURCES)
+    KEPT = ("volume", "brightness", "flipped", "sleep_seconds", "bluetooth_name", "theme") + tuple("show_" + s for s in SOURCES)
 
     def __init__(self, path, config=None):
         self.path = path
@@ -371,6 +371,12 @@ class App:
         self.settings.set("bluetooth_name", name)
         if self.bt:
             self.bt.rename(name)
+
+    def do_theme(self):
+        """The page's colours and typefaces: the next of paper, ink and Philips."""
+        themes = ["paper", "ink", "philips"]
+        now = self.settings["theme"]
+        self.settings.set("theme", themes[(themes.index(now) + 1) % len(themes) if now in themes else 0])
 
     def do_flip(self):
         """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""

@@ -175,7 +175,7 @@ function viewNow() {
             <button class="round" data-hold="skip" data-every="300" data-args='{"seconds":10}' aria-label="Tio sekunder framåt">+10</button></div>`
         : `<div class="seek"><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>`) : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
-  const html = `<section class="now" data-theme="ink">
+  const html = `<section class="now" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
     <div class="left">
       ${cover(p.cover)}
       <div class="transport">
@@ -201,7 +201,7 @@ function viewNow() {
   </section>`;
   // Drawn anew when anything but the time changes; the time only moves the line.
   return {
-    key: JSON.stringify([{ ...p, position: 0 }, o]), html, update() {
+    key: JSON.stringify([{ ...p, position: 0 }, o, state.theme]), html, update() {
       if (p.live || !p.duration || seeking) return;
       $("#pos").textContent = clock(p.position);
       $("#dur").textContent = clock(p.duration);
@@ -391,6 +391,10 @@ function viewConfig() {
       <button class="knapp" data-do="flip">Vänd</button>
     </div>
     <div class="card setting">
+      <div class="what"><span class="name">Utseende</span><span class="label">${{ paper: "Papper", ink: "Bläck", philips: "Philips" }[state.theme]}</span></div>
+      <button class="knapp" data-do="theme">Byt</button>
+    </div>
+    <div class="card setting">
       <div class="what"><span class="name">Blåtandsnamn</span><span class="label">${esc(state.bluetooth.name)}</span></div>
       <button class="knapp" data-name>Ändra</button>
     </div>
@@ -412,7 +416,7 @@ function viewSettings() {
     <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}</div>
     ${settingsPart === "wifi" ? viewWifi() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name];
+  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 
