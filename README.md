@@ -15,9 +15,12 @@ This is a pioneer project from Maskinrepubliken. Pioneer projects are small prog
   a 160×80 ST7735R screen on SPI, and a seesaw chip on I2C (address `0x5E`) for the joystick, the
   A/B buttons, the backlight and the screen's reset
 - a USB sound card (C-Media) into a Lepai LP-2020A+ amplifier (TA2020, two channels, 12 V)
-- one 12 V power supply, split with a DC Y-cable between the amplifier and a 5 V USB-C step-down
-  converter that powers the Pi, behind a 2.5 A slow fuse
+- one 12 V 3.33 A power supply, split with a DC Y-cable between the amplifier and two step-down
+  converters: 5 V USB-C for the Pi (behind a 2.5 A slow fuse) and 5 V USB-A for the drive
 - a USB DVD drive (a laptop drive, MATSHITA UJ8B0, in a USB–SATA case)
+
+Every connection, the power wiring and how to check it step by step, with drawings:
+[docs/hardware.md](docs/hardware.md).
 
 ## Wiring the screen
 
@@ -103,7 +106,8 @@ hotspot is the way there.)
 A laptop DVD drive in a USB–SATA case. Spinning up it draws more than the Pi 4's USB ports
 give (1.2 A between them, a limit in the hardware): the ports cut out again and again
 (`over-current change` in `dmesg`) and the sound card with them. The case's second USB plug
-goes in a USB charger of its own, not in the Pi.
+goes in a 12 → 5 V converter of its own, fed from the same 12 V supply, not in the Pi
+([docs/hardware.md](docs/hardware.md#power)).
 
 The player reads the disc's table of contents (libdiscid), plays the disc with mpv
 (`cdda://`, a chapter a track) and names the tracks from, in turn: its own file for the disc,

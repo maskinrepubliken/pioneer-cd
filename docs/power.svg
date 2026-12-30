@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1180" width="1000" height="1180" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
+  <rect width="1000" height="1180" fill="#fff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1a73e8"/></marker>
+  </defs>
+  <style>
+    .box{fill:#e8eaed;stroke:#333;stroke-width:2}
+    .t{font-size:22px;font-weight:600;fill:#111;text-anchor:middle}
+    .s{font-size:16px;fill:#444;text-anchor:middle}
+    .n{font-size:15px;fill:#444}
+    .red{stroke:#d93025;stroke-width:7;fill:none;stroke-linejoin:round}
+    .blk{stroke:#111;stroke-width:7;fill:none;stroke-linejoin:round}
+    .arr{stroke:#333;stroke-width:4;fill:none}
+  </style>
+
+  <rect x="20" y="16" width="960" height="48" rx="10" fill="#fdecea" stroke="#d93025" stroke-width="2"/>
+  <text x="500" y="47" class="t" fill="#b3261e" style="fill:#b3261e">Unplug the power adapter before changing any wiring</text>
+  <text x="500" y="104" class="t" style="font-size:28px">Power: one 12 V adapter for everything</text>
+
+  <!-- adapter, Y cable, amplifier -->
+  <rect x="350" y="130" width="300" height="86" rx="14" class="box"/>
+  <text x="500" y="166" class="t">Power adapter</text>
+  <text x="500" y="193" class="s">12 V · 3.33 A (40 W)</text>
+  <path d="M500 216V262" class="arr" marker-end="url(#a)"/>
+  <rect x="400" y="266" width="200" height="56" rx="14" class="box"/>
+  <text x="500" y="301" class="t" style="font-size:20px">DC Y-cable</text>
+  <path d="M600 294H714" class="arr" marker-end="url(#a)"/>
+  <rect x="718" y="250" width="252" height="88" rx="14" class="box"/>
+  <text x="844" y="286" class="t">Lepai LP-2020A+</text>
+  <text x="844" y="313" class="s">amplifier, 12 V DC in</text>
+  <path d="M500 322V370" class="arr" marker-end="url(#a)"/>
+
+  <!-- DC jack -->
+  <rect x="320" y="374" width="360" height="116" rx="14" class="box"/>
+  <text x="500" y="404" class="t" style="font-size:20px">DC jack with screw terminal</text>
+  <circle cx="420" cy="450" r="20" fill="#fff" stroke="#d93025" stroke-width="4"/>
+  <text x="420" y="459" class="t" style="fill:#d93025;font-size:26px">+</text>
+  <circle cx="580" cy="450" r="20" fill="#fff" stroke="#111" stroke-width="4"/>
+  <text x="580" y="459" class="t" style="font-size:26px">−</text>
+
+  <!-- to wagos -->
+  <path d="M420 470V620" class="red"/>
+  <path d="M580 470V620" class="blk"/>
+  <rect x="375" y="620" width="90" height="50" rx="8" fill="#ffa000" stroke="#333" stroke-width="2"/>
+  <text x="420" y="652" class="t" style="font-size:18px">Wago +</text>
+  <rect x="535" y="620" width="90" height="50" rx="8" fill="#ffa000" stroke="#333" stroke-width="2"/>
+  <text x="580" y="652" class="t" style="font-size:18px">Wago −</text>
+  <text x="700" y="632" class="n">Two lever connectors (Wago),</text>
+  <text x="700" y="652" class="n">one for plus, one for minus:</text>
+  <text x="700" y="672" class="n">one wire in, two wires out.</text>
+
+  <!-- plus: left through fuse to Pi converter, right direct to drive converter -->
+  <path d="M400 670V700H210V720" class="red"/>
+  <rect x="140" y="720" width="140" height="70" rx="12" fill="#fff4e5" stroke="#e8710a" stroke-width="3"/>
+  <text x="210" y="748" class="t" style="font-size:19px">Fuse</text>
+  <text x="210" y="772" class="s" style="fill:#111">2.5 A slow</text>
+  <text x="20" y="815" class="n" style="fill:#e8710a;font-weight:600">Pi branch only</text>
+  <path d="M210 790V880" class="red"/>
+  <path d="M440 670V700H710V880" class="red"/>
+  <!-- minus -->
+  <path d="M560 670V760H290V880" class="blk"/>
+  <path d="M600 670V730H790V880" class="blk"/>
+
+  <!-- converters -->
+  <rect x="130" y="880" width="240" height="120" rx="14" fill="#e3f2fd" stroke="#1a73e8" stroke-width="3"/>
+  <text x="170" y="902" class="n" style="fill:#d93025;font-weight:600">IN +</text>
+  <text x="290" y="902" class="n" style="fill:#111;font-weight:600">IN −</text>
+  <text x="250" y="944" class="t">Converter A</text>
+  <text x="250" y="972" class="s">12 → 5 V · 5 A · USB-C</text>
+  <rect x="630" y="880" width="260" height="120" rx="14" fill="#e6f4ea" stroke="#188038" stroke-width="3"/>
+  <text x="660" y="902" class="n" style="fill:#d93025;font-weight:600">IN +</text>
+  <text x="780" y="902" class="n" style="fill:#111;font-weight:600">IN −</text>
+  <text x="760" y="944" class="t">Converter B</text>
+  <text x="760" y="972" class="s">12 → 5 V · 3 A · USB-A</text>
+
+  <!-- loads -->
+  <path d="M250 1000V1056" class="arr" marker-end="url(#a)"/>
+  <text x="262" y="1034" class="n">USB-C</text>
+  <rect x="130" y="1060" width="240" height="90" rx="14" class="box"/>
+  <text x="250" y="1100" class="t">Raspberry Pi 4</text>
+  <text x="250" y="1126" class="s">power input</text>
+  <path d="M760 1000V1056" class="arr" marker-end="url(#a)"/>
+  <text x="772" y="1024" class="n">the drive case's</text>
+  <text x="772" y="1043" class="n">second (power) USB plug</text>
+  <rect x="630" y="1060" width="260" height="90" rx="14" class="box"/>
+  <text x="760" y="1100" class="t">CD/DVD drive</text>
+  <text x="760" y="1126" class="s">USB–SATA case</text>
+  <path d="M370 1105H626" stroke="#1a73e8" stroke-width="4" stroke-dasharray="14 10" fill="none" marker-end="url(#ab)"/>
+  <text x="498" y="1092" class="s" style="fill:#1a73e8">data USB plug, into the Pi</text>
+</svg>
