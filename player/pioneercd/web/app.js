@@ -141,6 +141,9 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 // while the server answers, Synk; then what plays: its picture, which
 // At the foot what plays: its picture, which opens Spelas nu, and pause or
 // play (not on Spelas nu itself, which has both), and under them the power button.
+// The first letter (or digit) of a name, for where there is no cover to show.
+const initial = (name) => ((name || "").match(/[\p{L}\p{N}]/u) || ["♪"])[0].toUpperCase();
+
 function rail() {
   const p = state.playing;
   const atHome = trail.length === 1;
@@ -154,7 +157,7 @@ function rail() {
       ${atHome && state.server ? `<button class="round${state.sync.running ? " working" : ""}" data-go="sync" aria-label="${state.sync.running ? "Synk pågår" : "Synk"}">${icon("sync")}</button>` : ""}
     </div>
     <div class="group">
-      ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(picture(p.cover))}?w=120" alt="" onerror="this.remove()">` : ""}</button>
+      ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu"><span class="initial">${esc(initial(p.title))}</span>${p.cover ? `<img src="${esc(picture(p.cover))}?w=120" alt="" onerror="this.remove()">` : ""}</button>
              <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="${p.paused ? "Spela" : "Pausa"}">${icon(main, main !== "pause")}</button>`
       : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
       <button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button>
@@ -750,7 +753,7 @@ function draw() {
   $("#sleep").hidden = !state.asleep;
   const p = state.playing;
   drawRest(p);
-  const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live], state.online, state.server, state.sync.running]);
+  const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live, initial(p.title)], state.online, state.server, state.sync.running]);
   if (railKey !== railDrawn) {
     railDrawn = railKey;
     $("#rail").innerHTML = rail();
