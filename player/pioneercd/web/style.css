@@ -178,16 +178,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .head .cover { width: 60px; height: 60px; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .rows { border-top: 1px solid var(--line); }
-/* a long list: only the rows in sight are on the page (app.js), each exactly this high */
-.rows.windowed { box-sizing: border-box; overflow: hidden; }
-.rows.windowed .row { height: 64px; min-height: 0; }
+/* a long list: only the rows in sight are on the page (app.js), each exactly this high, at its own place */
+.rows.windowed { position: relative; }
+.rows.windowed .row { position: absolute; left: 0; right: 0; height: 64px; min-height: 0; contain: strict; }
 .rows.windowed .row .main { min-height: 0; }
-.row { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid var(--line); }
-button.row:active, .row .main:active { background: var(--paper-hover); }
-/* A row with buttons of its own at its end: the rest of it is one button. */
-div.row { padding: 0 14px 0 0; gap: 10px; }
-.row .main { flex: 1; min-width: 0; align-self: stretch; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 20px; }
-.row .round { width: 52px; height: 52px; font-size: 23px; }
 .row .num { flex: none; width: 28px; text-align: right; font: 400 16px/1 var(--font-mono); color: var(--ink-faint); }
 .row .hole { flex: none; width: 14px; height: 14px; margin: 0 4px 0 10px; border-radius: 50%; background: var(--ochre); border: 1px solid var(--ink); }
 .row .text { flex: 1; min-width: 0; }

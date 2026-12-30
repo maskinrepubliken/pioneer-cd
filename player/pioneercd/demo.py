@@ -88,7 +88,7 @@ class Jellyfin:
     auth = ""
 
     def _albums(self):
-        return [{"Id": f"a{i}", "Name": n, "AlbumArtist": a, "ProductionYear": y}
+        return [{"Id": f"a{i}", "Name": n, "AlbumArtist": a, "ProductionYear": y, "ImageTags": {"Primary": "x"}}
                 for i, (n, a, y) in enumerate(sorted(ALBUMS, key=lambda x: x[0].lower()))]
 
     def albums(self, artist=None):
@@ -103,7 +103,7 @@ class Jellyfin:
     def tracks(self, item):
         album = next((a for a in self._albums() if a["Id"] == item["Id"]), self._albums()[0])
         return [{"Id": f"{album['Id']}t{i}", "Name": s, "IndexNumber": i + 1, "AlbumArtist": album["AlbumArtist"],
-                 "Album": album["Name"], "AlbumId": album["Id"], "RunTimeTicks": (180 + 17 * i) * 10_000_000}
+                 "Album": album["Name"], "AlbumId": album["Id"], "AlbumPrimaryImageTag": "x", "RunTimeTicks": (180 + 17 * i) * 10_000_000}
                 for i, s in enumerate(SONGS)]
 
     most_played = recently_played = lambda self: self.tracks({"Id": "a0"})
@@ -129,6 +129,7 @@ def main():
     app.fetch_radio = lambda: app.radio_info.update({132: {"now": ("Ekot", "12:30–12:55"), "next": ("Vetandets värld", "12:55")},
                                                      164: {"now": ("P3 Musik", "12:00–14:00")}})
     app.cover = lambda kind, item, width=480: picture(f"{kind}{item}")
+    app.cache_dir = f"{state}/cache"
     app.disc = "audio"
     app.cd_album = {"discid": "demo", "title": "Bicycle Beat", "artist": "Bicycle Beat", "year": "2009",
                     "musicbrainz_release": None, "tracks": [

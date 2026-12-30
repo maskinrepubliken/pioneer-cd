@@ -18,13 +18,15 @@ UtmpIdentifier=tty1
 UtmpMode=user
 # No pointer on the screen (system/blank-cursors.py).
 Environment=XCURSOR_PATH=/usr/share/pioneer-pickup/icons XCURSOR_THEME=pioneer-pickup-blank XCURSOR_SIZE=24
+# Raspberry Pi OS starts Chromium with --force-renderer-accessibility, which
+# makes every change to a long list slow: turned off again below.
 # The page is there once the player has started.
 ExecStartPre=/bin/sh -c 'until curl -fs -o /dev/null http://127.0.0.1:8080/; do sleep 0.5; done'
 ExecStart=/usr/bin/cage -s -- /usr/bin/chromium --kiosk --app=http://127.0.0.1:8080/ \
     --ozone-platform=wayland --no-first-run --noerrdialogs --disable-infobars --disable-pinch \
     --hide-scrollbars --disable-session-crashed-bubble --overscroll-history-navigation=0 \
     --disable-features=TranslateUI,MediaRouter --password-store=basic --lang=sv-SE \
-    --check-for-update-interval=31536000 \
+    --check-for-update-interval=31536000 --disable-renderer-accessibility \
     --user-data-dir=/run/pioneer-cd-screen/chromium
 RuntimeDirectory=pioneer-cd-screen
 Restart=always

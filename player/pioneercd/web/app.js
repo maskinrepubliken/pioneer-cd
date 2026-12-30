@@ -104,10 +104,14 @@ function cover(src, name, source) {
 // set without a cover then, not with a stand-in.
 const missing = new Set();
 function lost(img) {
-  missing.add(img.dataset.src.split("?")[0]);
+  const src = img.dataset.src.split("?")[0];
   img.remove();
-  drawn = restDrawn = "";
-  draw();
+  if (missing.has(src)) return;
+  missing.add(src);
+  // Only what plays is set differently without its cover. A row of a list just
+  // keeps its letter: drawing the whole list anew for every picture that was not
+  // there is what made a long one crawl.
+  if (state.playing && state.playing.cover === src) { drawn = restDrawn = ""; draw(); }
 }
 const hasCover = (p) => !!p.cover && !missing.has(p.cover);
 
@@ -246,8 +250,8 @@ function viewNow() {
 function viewRadio() {
   const r = state.radio;
   const html = `<div class="page">
-    <div class="head"><div class="titles"><h2>Radio</h2></div></div>
-    <div class="scroll"><div class="grid">${r.channels.map((ch, i) => `
+    <div class="scroll"><div class="head"><div class="titles"><h2>Radio</h2></div></div>
+    <div class="grid">${r.channels.map((ch, i) => `
       <button class="card channel${i === r.channel ? " on" : ""}" data-lamp="${i === r.channel ? "on" : "off"}" data-lamp-id="channel:${i}" data-do="radio" data-args='{"index":${i}}' data-then="now">
         <span class="label live">${i === r.channel ? "Spelar" : "Direkt"}</span>
         <span class="name">${esc(ch.name)}</span>
@@ -320,20 +324,29 @@ function viewLibrary() {
     // page froze it, and asking for all their pictures held up everything else
     // the page asked the player for. So only the rows in sight are on the page,
     // and a few on either side: the list is as tall as all of them, and what
-    // is on it changes as it is scrolled. Every row is ROW pixels high.
+    // is on it changes as it is scrolled: a row that leaves is taken off, one
+    // that comes is made, the others stay as they are. Every row is ROW pixels high.
     after() {
       const rows = $(".rows"), scroll = $(".scroll");
       rows.style.height = `${page.rows.length * ROW}px`;
-      let from = -1;
+      const shown = new Map();      // the rows on the page, by their place in the list
+      let waiting = false;
       const show = () => {
-        const first = Math.max(0, Math.floor(scroll.scrollTop / ROW) - 6);
-        if (first === from) return;
-        from = first;
-        const last = Math.min(page.rows.length, first + Math.ceil(scroll.clientHeight / ROW) + 12);
-        rows.style.paddingTop = `${first * ROW}px`;
-        rows.innerHTML = page.rows.slice(first, last).map((r, k) => row(r, first + k)).join("");
+        waiting = false;
+        if (!rows.isConnected) return;
+        const first = Math.max(0, Math.floor(scroll.scrollTop / ROW) - 8);
+        const last = Math.min(page.rows.length, first + Math.ceil(scroll.clientHeight / ROW) + 16);
+        for (const [i, el] of shown) if (i < first || i >= last) { el.remove(); shown.delete(i); }
+        let html = "";
+        const made = [];
+        for (let i = first; i < last; i++) if (!shown.has(i)) { html += row(page.rows[i], i); made.push(i); }
+        if (!made.length) return;
+        const holder = document.createElement("div");
+        holder.innerHTML = html;
+        made.forEach((i, k) => { const el = holder.children[0]; el.style.top = `${i * ROW}px`; rows.append(el); shown.set(i, el); });
       };
-      scroll.addEventListener("scroll", show, { passive: true });
+      // Once a frame at most, however fast the list is flung.
+      scroll.addEventListener("scroll", () => { if (!waiting) { waiting = true; requestAnimationFrame(show); } }, { passive: true });
       scroll.scrollTop = page.scroll || 0;      // back where the list was left
       show();
     },
@@ -673,14 +686,24 @@ function draw() {
 
 // ---------------------------------------------------------------- the library's lists
 
+// A list shown once is kept by the page too, and shown at once the next time;
+// the player is asked again behind it, for the time after that.
+const keptLists = new Map();
+
 async function load(page) {
   delete page.error;
+  const kept = keptLists.get(page.path);
+  if (kept) Object.assign(page, kept);
   draw();
   try {
     const r = await fetch("/api/library/" + page.path);
     if (!r.ok) throw new Error(r.status);
-    Object.assign(page, await r.json());
+    const fresh = await r.json();
+    keptLists.set(page.path, fresh);
+    if (kept) return;               // what shows stays as it is, under the finger
+    Object.assign(page, fresh);
   } catch (e) {
+    if (kept) return;
     page.error = true;
   }
   drawn = "";

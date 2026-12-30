@@ -65,7 +65,8 @@
 [data-theme="philips"] :is(.tile, .channel), [data-theme="philips"] :is(.tile, .channel).on { border-color: transparent; background: transparent; overflow: visible; }
 [data-theme="philips"] :is(.tile, .channel):active { background: var(--paper-hover); }
 [data-theme="philips"] :is(.tile, .channel)[data-lamp]::after { inset: -26px -34px;
-  background: radial-gradient(closest-side, rgba(255, 128, 30, 0.40), rgba(255, 120, 30, 0.16) 55%, rgba(255, 120, 30, 0)); }
+  background: radial-gradient(closest-side, rgba(255, 128, 30, 0.62), rgba(255, 120, 30, 0.26) 55%, rgba(255, 120, 30, 0)); }
+[data-theme="philips"] .channel[data-lamp]::after { background: radial-gradient(closest-side, rgba(255, 128, 30, 0.52), rgba(255, 120, 30, 0.20) 55%, rgba(255, 120, 30, 0)); }
 [data-theme="philips"] .row[data-lamp]::after { background: radial-gradient(ellipse 60% 140% at 30% 50%, rgba(255, 128, 30, 0.50), rgba(255, 120, 30, 0.16) 60%, rgba(255, 120, 30, 0) 95%); }
 [data-theme="philips"] [data-lamp="on"]::after { opacity: 1; }
 [data-theme="philips"] [data-lamp="on"].in::after { animation: lamp-in 1.4s ease-out; }

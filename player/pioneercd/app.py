@@ -30,6 +30,28 @@ REST_GRACE = 30                           # resting, and nothing has played for 
 PAIRING_SECONDS = 90                      # how long Blåtand stays visible after the screen last asked for it
 
 
+LIST_SECONDS = 600                        # a kept list of the library's is asked for anew when older than this
+LIST_SECONDS_QUICK = 60                   # the suggestions, which change as things are played
+
+
+def safe_name(name):
+    """A name for a file from what the screen sent: letters, digits and a few signs."""
+    return "".join(c if c.isalnum() or c in "-_/" else "_" for c in str(name)).replace("..", "_")[:120]
+
+
+def picture_kind(data):
+    """The content type of a picture, by how it begins."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return "image/svg+xml" if b"<svg" in data[:300] else "application/octet-stream"
+
+
 def clock(seconds):
     seconds = int(seconds or 0)
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -158,7 +180,9 @@ class App:
         self.queue_title = self.queue_via = ""
         self.counted = set()        # queue positions already counted as played in Jellyfin
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
-        self.covers = collections.OrderedDict()  # pictures fetched, by their address on the screen
+        self.kept = {}              # the library's lists as fetched: key -> {"at", "page", "tracks"}
+        self.fetching = set()       # the lists being asked for anew in the background
+        self.cache_dir = os.path.join(self.state_dir, "cache")
         self.radio_info = {}
         self.radio_fetched = None
         self.show = 0               # goes up when the screen should turn to Spelas nu by itself
@@ -447,6 +471,8 @@ class App:
         """A track of one of the library's lists the screen has asked for; title is the list's
         name, via the way in on the home page it was found by (albums, artists, …)."""
         tracks = self.lists.get(list)
+        if tracks is None and list == safe_name(list):       # shown from what the screen kept: ours is on the card
+            tracks = (self._kept_on_disk(list) or {}).get("tracks")
         if tracks:
             self.play_tracks(tracks, int(index) % len(tracks), str(title), str(via))
 
@@ -525,68 +551,162 @@ class App:
 
     # ------------------------------------------------------------ the library
     def library(self, kind, item=None):
-        """Rows for the screen from Jellyfin. A list of tracks is kept, by the name it
-        is returned with, for do_play. Called without the lock: it waits for the network."""
+        """Rows for the screen from Jellyfin, kept: a list asked for before is answered at
+        once from what is kept (in memory, and on the Pi's card between starts), and asked
+        of Jellyfin again in the background when it has grown old. A list of tracks is
+        also kept, by the name it is returned with, for do_play. Called without the lock."""
         if not self.on("library"):
             raise ValueError("avstängd: library")
+        key = f"{kind}/{item}" if item else kind
+        if key != safe_name(key):
+            raise ValueError(f"okänd lista: {key}")
+        with self.lock:
+            kept = self.kept.get(key)
+        if kept is None:
+            kept = self._kept_on_disk(key)
+        if kept is None:
+            return self._fetch(kind, item, key)["page"]
+        with self.lock:
+            self.kept[key] = kept
+            if kept.get("tracks") is not None:
+                self._remember(key, kept["tracks"])
+            old = time.time() - kept["at"] > (LIST_SECONDS_QUICK if kind in ("most", "recent", "added") else LIST_SECONDS)
+            if old and key not in self.fetching:
+                self.fetching.add(key)
+                threading.Thread(target=self._refresh, args=(kind, item, key), daemon=True).start()
+        return kept["page"]
+
+    def _remember(self, key, tracks):
+        self.lists[key] = tracks
+        self.lists.move_to_end(key)
+        while len(self.lists) > 40:
+            self.lists.popitem(last=False)
+
+    def _refresh(self, kind, item, key):
+        try:
+            self._fetch(kind, item, key)
+        except Exception as e:      # the server is away: what is kept goes on being shown
+            print("library:", key, repr(e), flush=True)
+        finally:
+            with self.lock:
+                self.fetching.discard(key)
+
+    def _kept_on_disk(self, key):
+        try:
+            with open(os.path.join(self.cache_dir, "lists", key.replace("/", "_") + ".json")) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def _fetch(self, kind, item, key):
+        """Asks Jellyfin for a list, makes the screen's rows of it, and keeps both."""
         jf = self.jf
-        thumb = lambda i: f"/cover/library/{i}?w=120"
+        # A row has a picture only where Jellyfin has one: of sixteen hundred artists a
+        # dozen do, and the screen asked for all the others' in vain.
+        pictured = lambda x: bool((x.get("ImageTags") or {}).get("Primary"))
+        thumb = lambda x: f"/cover/library/{x['Id']}?w=120" if pictured(x) else None
+        tracks = None
         if kind in ("albums", "added", "artist"):
             items = jf.recently_added() if kind == "added" else jf.albums(item)
-            return {"rows": [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""),
-                              "sub": a.get("AlbumArtist") or "", "open": f"album/{a['Id']}", "cover": thumb(a["Id"])}
+            page = {"rows": [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""),
+                              "sub": a.get("AlbumArtist") or "", "open": f"album/{a['Id']}", "cover": thumb(a)}
                              for a in items]}
-        if kind == "artists":
-            return {"rows": [{"label": a["Name"], "open": f"artist/{a['Id']}", "cover": thumb(a["Id"])}
-                             for a in jf.artists()]}
-        if kind == "playlists":
-            return {"rows": [{"label": p["Name"], "open": f"playlist/{p['Id']}", "cover": thumb(p["Id"])}
-                             for p in jf.playlists()]}
-        if kind in ("album", "playlist"):
-            tracks = jf.tracks({"Id": item, "Type": "Playlist" if kind == "playlist" else "MusicAlbum"})
-        elif kind in ("most", "recent"):
-            tracks = jf.most_played() if kind == "most" else jf.recently_played()
+        elif kind == "artists":
+            page = {"rows": [{"label": a["Name"], "open": f"artist/{a['Id']}", "cover": thumb(a)} for a in jf.artists()]}
+        elif kind == "playlists":
+            page = {"rows": [{"label": p["Name"], "open": f"playlist/{p['Id']}", "cover": thumb(p)} for p in jf.playlists()]}
         else:
-            raise ValueError(f"okänd lista: {kind}")
-        key = f"{kind}/{item}" if item else kind
+            if kind in ("album", "playlist"):
+                tracks = jf.tracks({"Id": item, "Type": "Playlist" if kind == "playlist" else "MusicAlbum"})
+            elif kind in ("most", "recent"):
+                tracks = jf.most_played() if kind == "most" else jf.recently_played()
+            else:
+                raise ValueError(f"okänd lista: {kind}")
+            # An album's tracks by number and length; other lists (playlists, suggestions) by artist.
+            if kind == "album" and all(t.get("IndexNumber") for t in tracks):
+                rows = [{"num": t["IndexNumber"], "label": t.get("Name", ""), "value": clock(jellyfin.seconds(t))}
+                        for t in tracks]
+            else:
+                rows = [{"label": t.get("Name", ""), "sub": jellyfin.artist(t), "value": clock(jellyfin.seconds(t)),
+                         "cover": f"/cover/library/{t['AlbumId']}?w=120" if t.get("AlbumPrimaryImageTag") and t.get("AlbumId")
+                         else thumb(t)} for t in tracks]
+            page = {"rows": rows, "play": key}
+        kept = {"at": time.time(), "page": page, "tracks": tracks}
         with self.lock:
-            self.lists[key] = tracks
-            self.lists.move_to_end(key)
-            while len(self.lists) > 8:
-                self.lists.popitem(last=False)
-        # An album's tracks by number and length; other lists (playlists, suggestions) by artist.
-        if kind == "album" and all(t.get("IndexNumber") for t in tracks):
-            rows = [{"num": t["IndexNumber"], "label": t.get("Name", ""), "value": clock(jellyfin.seconds(t))}
-                    for t in tracks]
-        else:
-            rows = [{"label": t.get("Name", ""), "sub": jellyfin.artist(t), "value": clock(jellyfin.seconds(t)),
-                     "cover": thumb(t.get("AlbumId") or t["Id"])} for t in tracks]
-        return {"rows": rows, "play": key}
+            self.kept[key] = kept
+            if tracks is not None:
+                self._remember(key, tracks)
+        try:
+            path = os.path.join(self.cache_dir, "lists", key.replace("/", "_") + ".json")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w") as f:
+                json.dump(kept, f, ensure_ascii=False)
+            os.replace(path + ".tmp", path)
+        except OSError as e:
+            print("library: keep:", repr(e), flush=True)
+        return kept
+
+    def warm(self):
+        """In the background, from the start: the library's big lists are fetched and kept,
+        and then every picture their rows show, so the screen never waits for one. Again
+        every half hour, which also finds what is new."""
+        def run():
+            while True:
+                if self.jf and self.on("library"):
+                    for kind in ("playlists", "albums", "artists", "added", "most", "recent"):
+                        try:
+                            page = self._fetch(kind, None, kind)["page"]
+                        except Exception as e:
+                            print("library: warm:", kind, repr(e), flush=True)
+                            continue
+                        for row in page["rows"]:
+                            if row.get("cover"):
+                                kind_, item = row["cover"].split("?")[0].split("/")[2:4]
+                                self.cover(kind_, item, 120)
+                                time.sleep(0.02)
+                time.sleep(1800)
+        threading.Thread(target=run, daemon=True).start()
 
     def cover(self, kind, item, width=480):
-        """A picture for the screen: (bytes, content type), or None. An album's or a
-        playlist's from Jellyfin, the disc's, or an SR channel's. Called without the lock."""
-        key = (kind, item, width)
-        if key in self.covers:
-            return self.covers[key]
+        """A picture for the screen: (bytes, content type), or None. An album's, a
+        playlist's or an artist's from Jellyfin, the disc's, or an SR channel's. Kept on the
+        Pi's card, so each is fetched once; that there is none is kept too, for a week.
+        Called without the lock."""
+        name = safe_name(f"{item}-{int(width)}")
+        path = os.path.join(self.cache_dir, "covers", safe_name(kind), name)
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            return data, picture_kind(data)
+        except OSError:
+            pass
+        try:
+            if time.time() - os.path.getmtime(path + ".none") < 7 * 86400:
+                return None
+        except OSError:
+            pass
         found = None
         try:
             if kind == "library" and self.jf:
                 found = self.jf.image(item, width)
             elif kind == "radio":
                 found = radio.image(self.channels[int(item)]["id"])
-            elif kind == "cd":
+            elif kind == "cd":      # the disc's own, kept by cd.py; its names, and so its cover, can come late
                 album = self.cd_album
                 data = cd.cover(album, self.state_dir) if album and album["discid"] == item else None
-                found = (data, "image/jpeg") if data else None
-        except Exception as e:      # no picture, no network: the screen draws its own
+                return (data, "image/jpeg") if data else None
+        except Exception as e:      # no network: asked again next time
             print("cover:", kind, item, repr(e), flush=True)
-            return None             # not kept: asked again next time
-        with self.lock:
-            self.covers[key] = found
-            while len(self.covers) > 200:
-                self.covers.popitem(last=False)
-        return found
+            return None
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + (".tmp" if found else ".none"), "wb") as f:
+                f.write(found[0] if found else b"")
+            if found:
+                os.replace(path + ".tmp", path)
+        except OSError as e:
+            print("cover: keep:", repr(e), flush=True)
+        return (found[0], picture_kind(found[0])) if found else None
 
     def play_tracks(self, tracks, start, title="", via=""):
         self.pause_phone()
