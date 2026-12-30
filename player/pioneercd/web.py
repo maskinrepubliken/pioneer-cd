@@ -148,10 +148,27 @@ def handler(app):
 def serve(app, host="127.0.0.1", port=8080):
     """The page and its doings on port; the same again on the port after it, which
     the page asks only for pictures (see app.js: they must not hold up the rest)."""
-    servers = []
-    for p in (port, port + 1):
-        server = ThreadingHTTPServer((host, p), handler(app))
+    def listen(address, p):
+        server = ThreadingHTTPServer((address, p), handler(app))
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
-    return servers
+
+    def later(address, p):
+        """An address that is not there yet (Tailscale's, before Tailscale is up): tried until it is."""
+        while True:
+            time.sleep(10)
+            try:
+                return listen(address, p)
+            except OSError:
+                pass
+
+    # host: one address, or several (the Pi itself and, say, its Tailscale address).
+    for n, address in enumerate([host] if isinstance(host, str) else host):
+        for p in (port, port + 1):
+            try:
+                listen(address, p)
+            except OSError as e:
+                if n == 0:
+                    raise           # the screen's own: without it there is no player
+                print("web:", address, repr(e), "- trying again", flush=True)
+                threading.Thread(target=later, args=(address, p), daemon=True).start()

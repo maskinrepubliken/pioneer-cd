@@ -15,10 +15,13 @@ sleep_minutes = 10
 bluetooth_boost = 8
 
 # The screen is a web page the player serves to the browser on the touch
-# screen. Only the Pi itself reaches it; host = "0.0.0.0" lets any device on
-# the network open and steer it (http://<the Pi>:8080/), with no password.
+# screen. Only the Pi itself reaches it. host can be a list: with the Pi's
+# Tailscale address added, devices on the tailnet can open and steer it too
+# (http://<the Pi>:8080/), with no password; "0.0.0.0" lets any device on the
+# network the Pi is on. The first address is the screen's own.
 # [web]
 # host = "127.0.0.1"
+# host = ["127.0.0.1", "100.x.y.z"]
 # port = 8080
 
 # The library on a disk of the player's own, for where there is no network: a
