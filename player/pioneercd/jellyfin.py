@@ -5,9 +5,7 @@ named in the config, or the first administrator. mpv fetches the audio
 itself, with the same key in its Authorization header.
 """
 import datetime
-import ipaddress
 import json
-import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,46 +13,12 @@ import urllib.request
 DEVICE_ID = "pioneer-cd"
 
 
-def lan_address(url):
-    """The server's address on the network both are on, if the configured one is a
-    Tailscale address and Tailscale reaches the server directly there: Tailscale knows
-    which address that is. The same port. None for none (no Tailscale, or not direct)."""
-    parts = urllib.parse.urlsplit(url)
-    try:
-        status = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5).stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
-    for peer in (status.get("Peer") or {}).values():
-        if parts.hostname in (peer.get("TailscaleIPs") or []):
-            host = (peer.get("CurAddr") or "").rsplit(":", 1)[0]
-            try:
-                if ipaddress.ip_address(host).is_private:
-                    return f"{parts.scheme}://{host}:{parts.port or 80}"
-            except ValueError:
-                pass
-    return None
-
-
 class Jellyfin:
-    def __init__(self, url, api_key, user="", local_url=""):
-        self.far = url.rstrip("/")          # the address that works from anywhere (Tailscale's, here)
-        self.near = local_url.rstrip("/")   # the server's address on the same network, if set by hand
-        self.url = self.far                 # the one in use: see choose()
+    def __init__(self, url, api_key, user=""):
+        self.url = url.rstrip("/")
         self.key = api_key
         self.wanted = user
         self._uid = None
-
-    def choose(self):
-        """Uses the server's address on the same network if it answers there, else the one
-        that works from anywhere. Asked whenever the network has changed. The near address
-        is the config's local_url, or else the one Tailscale reaches the server by directly."""
-        near = self.near or lan_address(self.far)
-        self.url = near if near and self.reachable(near, timeout=2) else self.far
-        return self.url
-
-    @property
-    def local(self):
-        return self.url != self.far
 
     @property
     def auth(self):
@@ -135,10 +99,10 @@ class Jellyfin:
         req = urllib.request.Request(self.stream_url(track), headers={"Authorization": self.auth})
         return urllib.request.urlopen(req, timeout=60)
 
-    def reachable(self, url=None, timeout=4):
-        """Whether the server answers (at the address in use, or at url), asked quickly."""
+    def reachable(self):
+        """Whether the server answers, asked quickly."""
         try:
-            with urllib.request.urlopen(f"{url or self.url}/System/Info/Public", timeout=timeout):
+            with urllib.request.urlopen(f"{self.url}/System/Info/Public", timeout=4):
                 return True
         except OSError:
             return False

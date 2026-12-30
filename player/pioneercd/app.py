@@ -170,8 +170,7 @@ class App:
         self.last_disc = None       # the id of the disc put in last
         self.state_dir = os.path.dirname(settings.path)
         jf = config.get("jellyfin", {})
-        self.jf = (jellyfin.Jellyfin(jf["url"], jf["api_key"], jf.get("user", ""), jf.get("local_url", ""))
-                   if jf.get("api_key") else None)
+        self.jf = jellyfin.Jellyfin(jf["url"], jf["api_key"], jf.get("user", "")) if jf.get("api_key") else None
         chans = config.get("radio", {}).get("channels")
         self.channels = chans or radio.CHANNELS
         start = config.get("radio", {}).get("start", radio.START)
@@ -183,6 +182,7 @@ class App:
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
         self.online = True          # whether there is a way out to the internet, as last looked
         self.server = False         # whether Jellyfin answers, as last asked (watch_server)
+        self.addresses = {"lan": None, "tailscale": None}     # ours, as last looked (watch_server)
         self.net_checked = self.net_scanned = 0
         self.waiting_plays = os.path.join(self.state_dir, "plays-waiting.jsonl")   # counted with no server, to send
         self.disk_told = (0, None)  # when the disk was last summed up for the screen, and the sum
@@ -262,8 +262,8 @@ class App:
             "cd": disc, "drive": self.disc if self.on("cd") else None,
             # The library can be had from the disk, or from the server when it answers.
             "library": self.disk.ready() or bool(self.jf and self.server), "server": self.server,
-            # Which of the server's addresses is in use: the near one, or the one that works from anywhere.
-            "server_at": {"host": self.jf.url.split("//")[-1].split(":")[0], "local": self.jf.local} if self.jf else None,
+            # For the Wifi page: where the server is asked for, and our own addresses.
+            "addresses": {**self.addresses, "server": self.jf.url.split("//")[-1].split(":")[0] if self.jf else ""},
             "disk": self.disk_summary(now), "sync": self.sync_state(),
             "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
@@ -714,15 +714,9 @@ class App:
         """In the background: whether Jellyfin answers, asked every quarter of a minute. When
         it does again, the plays counted without it are sent."""
         def run():
-            on = object()           # the network we were last on, by our own address there
             while True:
-                # Another network (or the same one joined again): which of the server's
-                # addresses to use is asked anew. The near one, if it answers there.
-                now_on = wifi.address()
-                if self.jf and now_on != on:
-                    on = now_on
-                    if now_on:
-                        self.jf.choose()
+                # For the Wifi page: our own address on the network, and Tailscale's.
+                self.addresses = {"lan": wifi.address(), "tailscale": wifi.tailscale()}
                 was, self.server = self.server, bool(self.jf) and wifi.online() and self.jf.reachable()
                 if self.server and (not was or os.path.exists(self.waiting_plays)):
                     self.send_plays()

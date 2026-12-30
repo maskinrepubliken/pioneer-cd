@@ -4,6 +4,7 @@ system/pioneer-cd-network.rules lets the player. A network joined is saved
 by NetworkManager and joined again by itself. Passwords are passed on and
 never printed.
 """
+import json
 import re
 import socket
 import subprocess
@@ -65,8 +66,7 @@ def online():
 
 
 def address():
-    """This machine's own address on the network it is on, or None with no network: it
-    changes when another network is joined."""
+    """This machine's own address on the network it is on, or None with no network."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("1.1.1.1", 53))
@@ -75,6 +75,17 @@ def address():
         return None
     finally:
         s.close()
+
+
+def tailscale():
+    """Tailscale here, for the screen: {"address", "on"}; None if there is no Tailscale."""
+    try:
+        status = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    me = status.get("Self") or {}
+    return {"address": next(iter(me.get("TailscaleIPs") or []), ""),
+            "on": status.get("BackendState") == "Running" and bool(me.get("Online"))}
 
 
 def rescan():

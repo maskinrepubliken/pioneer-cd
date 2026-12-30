@@ -114,9 +114,8 @@ class Jellyfin:
     all_tracks = lambda self, told=None: [{**t, "MediaSources": [{"Container": "mp3", "Size": 1000}]}
                                           for a in self._albums() for t in self.tracks(a)]
     open = lambda self, track: io.BytesIO(bytes(1000))
-    reachable = lambda self, url=None, timeout=4: True
-    url, local = "http://192.168.1.137:8096", True
-    choose = lambda self: self.url
+    reachable = lambda self: True
+    url = "http://100.123.142.8:8096"
     artist_tracks = lambda self, artist: [t for a in self.albums(artist) for t in self.tracks(a)]
     image = lambda self, item, width=480: picture(item)
     stream_url = lambda self, track: track["Id"]
@@ -141,6 +140,7 @@ def main():
     app.cover = lambda kind, item, width=480: picture(f"{kind}{item}")
     app.cache_dir = f"{state}/cache"
     app.server = True
+    app.addresses = {"lan": "192.168.1.191", "tailscale": {"address": "100.125.228.15", "on": True}}
     # A folder stands in for the disk: synced or not, as on the Pi.
     app.disk = disk.Disk(f"{state}/disk", app.jf, app.cover, app.before_sync)
     app.disk.extra = app.ripper.local_albums

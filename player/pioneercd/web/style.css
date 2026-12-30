@@ -273,6 +273,8 @@ i.hole.in { background: currentColor; }
 .setting.sync .bar { margin-top: 8px; height: 6px; }
 .setting.sync .bar > span { background: var(--ochre); }
 .setting .what .label { white-space: normal; }
-/* a row that only tells, and is not to be touched */
-.row.told { color: var(--ink-muted); padding: 0 20px; box-sizing: border-box; }
-.row.told:active { background: none; }
+/* Wifi: the addresses, at the bottom of the page */
+.addresses { flex: none; display: flex; justify-content: space-between; gap: 16px; padding: 10px 20px 12px;
+  border-top: 1px solid var(--line); font: 400 12px/1.5 var(--font-mono); color: var(--ink-faint); white-space: nowrap; }
+.addresses span { display: flex; flex-direction: column; min-width: 0; }
+.addresses b { font-weight: 400; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted); }
