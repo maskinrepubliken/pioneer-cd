@@ -34,17 +34,21 @@ def clock(seconds):
 # ---------------------------------------------------------------- settings
 
 class Settings:
-    """What the config's [player] table sets (see config.example.toml), and the
-    volume, which is the player's own and kept between boots in a state file."""
-    DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10, "bluetooth_boost": 8}
+    """What the config's [player] table sets (see config.example.toml). The volume
+    and the screen's brightness are also set on the screen (Inställningar), and
+    what is set there is kept between boots in a state file."""
+    DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
+                "bluetooth_boost": 8}
+    KEPT = ("volume", "brightness")
 
     def __init__(self, path, config=None):
         self.path = path
         self.values = {**self.DEFAULTS, **(config or {})}
         try:
             with open(path) as f:
-                self.values["volume"] = int(json.load(f)["volume"])
-        except (OSError, ValueError, KeyError, TypeError):
+                kept = json.load(f)
+            self.values.update({k: int(kept[k]) for k in self.KEPT if k in kept})
+        except (OSError, ValueError, TypeError):
             pass
 
     def __getitem__(self, name):
@@ -56,7 +60,7 @@ class Settings:
         # Written beside and renamed over, and synced: a power cut leaves the old file, not an empty one.
         tmp = self.path + ".tmp"
         with open(tmp, "w") as f:
-            json.dump({"volume": self.values["volume"]}, f)
+            json.dump({k: self.values[k] for k in self.KEPT}, f)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
@@ -188,6 +192,7 @@ class App:
         return {
             "asleep": self.asleep, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
+            "brightness": self.settings["brightness"],
             "playing": self.playing_state(now),
             "options": {"shuffle": self.shuffled, "repeat": self.repeat,
                         "timer": max(1, math.ceil((self.timer_end - now) / 60)) if self.timer_end else 0},
@@ -221,12 +226,12 @@ class App:
                 info = self.radio_info.get(ch["id"], {})
                 title, when = info.get("now", (name, ""))
                 if info.get("next"):
-                    line = f"Nästa {info['next'][1]} {info['next'][0]}"
+                    line = f"{info['next'][1]} {info['next'][0]}"
             else:                           # another station: the song its stream names
                 song = p.get("media-title") or ""
                 named = song and song not in (ch["url"], ch["url"].rsplit("/", 1)[-1])   # before that, the file
                 title, when = (song if named else name), ""
-            return {"source": "radio", "label": name, "title": title, "subtitle": when, "line": line,
+            return {"source": "radio", "label": name, "title": title, "subtitle": when, "line": "", "next": line,
                     "cover": f"/cover/radio/{self.channel}" if "id" in ch else None, "position": 0, "duration": 0,
                     "paused": bool(p.get("idle-active")), "waiting": waiting, "liked": self.liked(),
                     "live": True, "can": ["step"]}
@@ -240,6 +245,7 @@ class App:
                     "cover": f"/cover/library/{t.get('AlbumId') or t['Id']}",
                     "position": round(p.get("time-pos") or 0), "duration": round(p.get("duration") or jellyfin.seconds(t)),
                     "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
+                    "queue": [{"title": n.get("Name", ""), "by": jellyfin.artist(n)} for n in self.queue[i + 1:i + 4]],
                     "can": ["step", "seek", "shuffle", "repeat"]}
         if source == "cd" and self.cd_album:
             album = self.cd_album
@@ -249,6 +255,7 @@ class App:
                     "cover": f"/cover/cd/{album['discid']}",
                     "position": max(0, round((p.get("time-pos") or 0) - t["start"])), "duration": round(t["seconds"]),
                     "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
+                    "queue": [{"title": n["title"], "by": n["artist"]} for n in album["tracks"][i + 1:i + 4]],
                     "can": ["step", "seek", "repeat"]}
         return None
 
@@ -308,6 +315,13 @@ class App:
         level = self.volume.level + int(delta) if level is None else int(level)
         self.volume.set(level, self.settings["volume_cap"])
         self.settings.set("volume", self.volume.level)
+
+    def do_brightness(self, delta):
+        """The screen's light, in steps, never all the way off."""
+        level = max(10, min(100, self.settings["brightness"] + int(delta)))
+        self.settings.set("brightness", level)
+        if self.screen:
+            self.screen.light(level)
 
     def do_mute(self):
         self.volume.toggle_mute()

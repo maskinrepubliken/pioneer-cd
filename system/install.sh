@@ -5,7 +5,7 @@ set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 apt-get update
-apt-get install -y mpv fonts-ibm-plex cage chromium curl \
+apt-get install -y mpv cage chromium curl grim \
     bluez-alsa-utils bluez-tools python3-dbus python3-libdiscid cdparanoia ffmpeg
 
 # The touch screen: the player may set its light, and a browser shows the player's page on it.
@@ -14,7 +14,13 @@ udevadm control --reload
 udevadm trigger --subsystem-match=backlight --action=add
 # No pointer in the middle of the picture, and none of Chromium's own bubbles
 # (translate, passwords, notifications), as on Pioneer TV.
-python3 "$REPO/system/blank-cursors.py" /usr/share/icons/pioneer-pickup-blank
+# The compositor looks its pointer up by theme name in XCURSOR_PATH (set in
+# pioneer-cd-screen.service to this folder alone): the invisible theme is
+# there under the name asked for and as "default", which is what is used
+# when no name is.
+for theme in pioneer-pickup-blank default; do
+    python3 "$REPO/system/blank-cursors.py" "/usr/share/pioneer-pickup/icons/$theme"
+done
 install -D -m 644 "$REPO/system/chromium-policies.json" /etc/chromium/policies/managed/pioneer-pickup.json
 install -m 644 "$REPO/system/pioneer-cd-screen.service" /etc/systemd/system/pioneer-cd-screen.service
 

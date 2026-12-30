@@ -71,3 +71,18 @@ def test_unknown_action_is_refused(tmp_path):
     except ValueError:
         return
     assert False
+
+
+def test_what_comes_after_is_in_the_state(tmp_path):
+    app = player(tmp_path)
+    page = app.library("album", "a0")
+    app.do("play", {"list": page["play"], "index": 6}, 1)
+    assert [q["title"] for q in app.state(1)["playing"]["queue"]] == ["Because"]
+
+
+def test_brightness_is_kept_and_never_off(tmp_path):
+    app = player(tmp_path)
+    for _ in range(15):
+        app.do("brightness", {"delta": -10}, 1)
+    assert app.settings["brightness"] == 10
+    assert Settings(str(tmp_path / "settings.json"))["brightness"] == 10

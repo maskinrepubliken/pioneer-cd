@@ -17,7 +17,7 @@ StandardInput=tty-fail
 UtmpIdentifier=tty1
 UtmpMode=user
 # No pointer on the screen (system/blank-cursors.py).
-Environment=XCURSOR_THEME=pioneer-pickup-blank XCURSOR_SIZE=24
+Environment=XCURSOR_PATH=/usr/share/pioneer-pickup/icons XCURSOR_THEME=pioneer-pickup-blank XCURSOR_SIZE=24
 # The page is there once the player has started.
 ExecStartPre=/bin/sh -c 'until curl -fs -o /dev/null http://127.0.0.1:8080/; do sleep 0.5; done'
 ExecStart=/usr/bin/cage -s -- /usr/bin/chromium --kiosk --app=http://127.0.0.1:8080/ \

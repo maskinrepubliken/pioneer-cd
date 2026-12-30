@@ -7,10 +7,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 let state = null;       // the player's state, as last sent
-let tab = "home";       // home, now, cd, radio, library or bluetooth
 let drawn = "";         // what the view was last drawn from: drawn again only when that changes
-// The library is a stack of pages: the first is its ways in, the others lists fetched from the player.
-const library = [{ title: "Bibliotek" }];
 
 // Line icons, 24×24 with round ends, most of them Pioneer TV's (its extension/content/icons.js).
 const PATHS = {
@@ -35,6 +32,7 @@ const PATHS = {
   heart: '<path d="M12 19.5S3.5 14.5 3.5 9a4.3 4.3 0 0 1 8.5-1 4.3 4.3 0 0 1 8.5 1c0 5.5-8.5 10.5-8.5 10.5z"/>',
   prev: '<path d="M18 6v12l-9-6z"/><path d="M6 6v12"/>',
   star: '<path d="M12 3.8l2.5 5.3 5.7.7-4.2 4 1.1 5.7L12 16.7l-5.1 2.8L8 13.8l-4.2-4 5.7-.7z"/>',
+  gear: '<path d="M18.5 13.1L20.0 14.5L18.1 17.7L16.2 17.1L14.3 18.2L13.9 20.2L10.1 20.2L9.7 18.2L7.8 17.1L5.9 17.7L4.0 14.5L5.5 13.1L5.5 10.9L4.0 9.5L5.9 6.3L7.8 6.9L9.7 5.8L10.1 3.8L13.9 3.8L14.3 5.8L16.2 6.9L18.1 6.3L20.0 9.5L18.5 10.9z"/><circle cx="12" cy="12" r="2.5"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
 };
 const icon = (name, filled) => `<svg class="icon" viewBox="0 0 24 24"${filled ? ' style="fill:currentColor"' : ""}>${PATHS[name]}</svg>`;
@@ -43,14 +41,43 @@ function send(action, args = {}) {
   return fetch("/api/do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
 }
 
-function go(to) {
-  if (to === tab) return;
-  if (tab === "bluetooth") send("pairing", { on: false });
-  tab = to;
-  if (tab === "bluetooth") send("pairing");      // visible to phones while this page is open
+// ---------------------------------------------------------------- where we are
+
+// The trail from home to the page that shows: back goes one step, and a step
+// is a page (home, now, settings, radio, cd, bluetooth) or one of the
+// library's lists ({view: "library", path, title} and, once fetched, its rows).
+const trail = [{ view: "home" }];
+const here = () => trail[trail.length - 1];
+
+function arrive(from) {
+  // Visible to phones only while the Blåtand page shows.
+  if (from.view === "bluetooth" && here().view !== "bluetooth") send("pairing", { on: false });
+  if (here().view === "bluetooth" && from.view !== "bluetooth") send("pairing");
+  drawn = "";
   draw();
 }
-setInterval(() => tab === "bluetooth" && state && !state.asleep && send("pairing"), 30000);
+setInterval(() => here().view === "bluetooth" && state && !state.asleep && send("pairing"), 30000);
+
+function keepScroll() {
+  if ($(".scroll")) here().scroll = $(".scroll").scrollTop;      // where the list was, for coming back
+}
+
+function go(view) {
+  const from = here();
+  if (from.view === view) return;
+  keepScroll();
+  const at = trail.findIndex((step) => step.view === view);
+  if (view === "home") trail.length = 1;
+  else if (at > 0) trail.length = at + 1;        // already on the trail: back to it
+  else trail.push({ view });
+  arrive(from);
+}
+
+function back() {
+  if (trail.length === 1) return;
+  const from = trail.pop();
+  arrive(from);
+}
 
 // ---------------------------------------------------------------- the pieces
 
@@ -65,65 +92,89 @@ function message(sentence, hint = "", extra = "", fel = false) {
 }
 
 const SOURCES = { radio: "Radio", library: "Bibliotek", cd: "CD", bluetooth: "Blåtand" };
+// What the big button does now: play, pause, or (the radio is live) stop.
+const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
+
+// ---------------------------------------------------------------- the column at the left
+
+// Back (home, when that is where back goes; held, it always goes home), then
+// what plays: its picture, which opens Spelas nu, and play and pause. At the
+// foot the settings and the screen's light.
+function rail() {
+  const p = state.playing;
+  const home = trail.length <= 2;
+  const now = here().view === "now";
+  return `
+    <div class="group">
+      <button class="round${trail.length === 1 ? " on" : ""}" id="back" aria-label="${home ? "Hem" : "Tillbaka"}">${icon(home ? "home" : "back")}</button>
+    </div>
+    <div class="group">
+      ${p ? `<button class="round art${now ? " on" : ""}" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
+             <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="Spela eller pausa">${icon(mainIcon(p), mainIcon(p) !== "pause")}</button>`
+      : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
+    </div>
+    <div class="group">
+      <button class="round${here().view === "settings" ? " on" : ""}" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>
+      <button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button>
+    </div>`;
+}
 
 // ---------------------------------------------------------------- the views
 
+// Home: every way in, one touch away. The sources first, then the library's lists.
+const WAYS = [
+  ["playlists", "Spellistor", "playlist", ""], ["albums", "Album", "vinyl", ""], ["artists", "Artister", "person", ""],
+  ["most", "Ofta spelade", "heart", "Förslag"], ["recent", "Nyligen spelade", "clock", "Förslag"], ["added", "Nyinkommet", "spark", "Förslag"],
+];
+
 function viewHome() {
   const p = state.playing, d = state.cd, b = state.bluetooth;
-  let playing = `<div class="card off playing"><p class="nothing">Inget spelas</p></div>`;
-  if (p) {
-    const word = p.live ? (p.paused ? "Stoppad" : "Direkt") : (p.paused ? "Pausad" : "Spelar");
-    playing = `<button class="card on playing" data-tab="now">
-      ${cover(p.cover)}
-      <span class="label${p.live && !p.paused ? " live" : ""}">${word} · ${esc(SOURCES[p.source])}</span>
-      <span class="name">${esc(p.title)}</span>
-      <span class="by">${esc(p.subtitle)}</span>
-      ${p.duration ? `<span class="bar"><span></span></span>` : ""}
-    </button>`;
-  }
-  const tile = (id, name, symbol, note, off) => off
-    ? `<div class="card tile off">${icon(symbol)}<span class="name">${name}</span><span class="label">${esc(note)}</span></div>`
-    : `<button class="card tile${p && p.source === id ? " on" : ""}" data-tab="${id}">${icon(symbol)}<span class="name">${name}</span><span class="label">${esc(note)}</span></button>`;
-  const html = `<div class="home">${playing}<div class="tiles">
-    ${tile("cd", "CD", "disc", d ? (d.title || "Läser skivan") : "Ingen skiva", !d)}
-    ${tile("radio", "Radio", "radio", `${state.radio.channels.length} kanaler`)}
-    ${tile("library", "Bibliotek", "vinyl", state.library ? "" : "Inte inställd")}
-    ${tile("bluetooth", "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available)}
-  </div></div>`;
-  return {
-    key: JSON.stringify([p && { ...p, position: 0 }, d && d.title, b, state.library]), html,
-    update() { if (p && p.duration) $(".playing .bar span").style.width = `${Math.min(100, (100 * p.position) / p.duration)}%`; },
-  };
+  const tile = (attr, name, symbol, note, off, on) => off
+    ? `<div class="card tile off">${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
+    : `<button class="card tile${on ? " on" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
+  const playing = (id) => p && p.source === id;
+  const html = `<div class="home">
+    ${tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan") : "Ingen skiva", !d, playing("cd"))}
+    ${tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio"))}
+    ${tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth"))}
+    ${WAYS.map(([path, name, symbol, label]) => tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library)).join("")}
+  </div>`;
+  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, b, state.library]), html };
 }
 
 function viewNow() {
   const p = state.playing, o = state.options;
-  if (!p) return { key: "nothing", html: message("Inget spelas", "Välj en källa på startsidan, eller lägg i en skiva.") };
+  if (!p) return { key: "nothing", html: message("Inget spelas", "Välj något på startsidan, eller lägg i en skiva.") };
   const can = (what) => p.can.includes(what);
   const waiting = p.waiting ? (p.source === "cd" ? "läser" : "laddar") : "";
-  const state_ = p.live ? (p.paused ? "stoppad" : "direkt") : (p.paused ? "pausad" : "");
-  const eyebrow = [SOURCES[p.source], p.label, waiting || state_].filter(Boolean).join(" · ");
-  const main = p.paused ? "play" : p.live ? "stop" : "pause";
+  const word = p.live ? (p.paused ? "stoppad" : "direkt") : (p.paused ? "pausad" : "");
+  const eyebrow = [SOURCES[p.source], p.label, waiting || word].filter(Boolean).join(" · ");
+  // What comes after: the next songs, or the radio's next programme.
+  const queue = (p.queue || []).length
+    ? `<div class="after"><span class="label">Sedan</span>${p.queue.map((q) => `<p><b>${esc(q.title)}</b>${q.by && q.by !== p.subtitle ? `<i>${esc(q.by)}</i>` : ""}</p>`).join("")}</div>`
+    : p.next ? `<div class="after"><span class="label">Sedan</span><p><b>${esc(p.next)}</b></p></div>` : "";
   const foot = p.live ? `<img class="perf" src="perforering-gles.svg" alt="">`
     : p.duration ? `<div class="seek"${can("seek") ? " data-seek" : ""}><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>` : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
-  const html = `<section class="now">
-    <div class="panel">
+  const html = `<section class="now" data-theme="ink">
+    <div class="left">
       ${cover(p.cover)}
-      <div class="text">
-        <div class="eyebrow">${esc(eyebrow)}</div>
-        <h1>${esc(p.title)}</h1>
-        <div class="by">${esc(p.subtitle)}</div>
-        <div class="line">${esc(p.line)}</div>
-        ${foot}
+      <div class="transport">
+        <button class="round" data-do="step" data-args='{"delta":-1}' aria-label="Föregående">${icon("prev", true)}</button>
+        <button class="round main" data-do="toggle" aria-label="Spela eller pausa">${icon(mainIcon(p), mainIcon(p) !== "pause")}</button>
+        <button class="round" data-do="step" data-args='{"delta":1}' aria-label="Nästa">${icon("next", true)}</button>
       </div>
     </div>
-    <div class="transport">
-      <button class="round" data-do="step" data-args='{"delta":-1}' aria-label="Föregående">${icon("prev", true)}</button>
-      <button class="round main" data-do="toggle" aria-label="Spela eller pausa">${icon(main, main !== "pause")}</button>
-      <button class="round" data-do="step" data-args='{"delta":1}' aria-label="Nästa">${icon("next", true)}</button>
-      <span class="space"></span>
-      <button class="round${p.liked ? " on" : ""}" data-do="like" aria-label="Minns">${icon("star", p.liked)}</button>
+    <div class="text">
+      <div class="eyebrow">${esc(eyebrow)}</div>
+      <h1>${esc(p.title)}</h1>
+      <div class="by">${esc(p.subtitle)}</div>
+      <div class="line">${esc(p.line)}</div>
+      ${queue}
+      <div class="foot">${foot}</div>
+    </div>
+    <div class="modes">
+      <button class="knapp${p.liked ? " on" : ""}" data-do="like">${icon("star", p.liked)}Minns</button>
       ${can("shuffle") ? `<button class="knapp${o.shuffle ? " on" : ""}" data-do="shuffle">${icon("shuffle")}${o.shuffle ? "Blandar" : "Blanda"}</button>` : ""}
       ${can("repeat") ? `<button class="knapp${o.repeat !== "no" ? " on" : ""}" data-do="repeat">${icon("repeat")}${repeat}</button>` : ""}
       <button class="knapp${o.timer ? " on" : ""}" data-do="timer">${icon("clock")}${o.timer ? `${o.timer} min` : "Sovtimer"}</button>
@@ -156,6 +207,7 @@ function viewRadio() {
 
 function viewCd() {
   const d = state.cd;
+  if (!d) return { key: "none", html: message("Ingen skiva", "Lägg i en skiva, så börjar den spela.") };
   if (d.error) return { key: "error", html: message("Skivan gick inte att läsa", "Fel: ta ut den och prova igen.", "", true) };
   if (d.reading) return { key: "reading", html: message("Läser skivan", "Hämtar spårnamnen.") };
   const saving = d.saving;
@@ -176,21 +228,10 @@ function viewCd() {
   return { key: JSON.stringify(d), html };
 }
 
-const WAYS = [
-  ["playlists", "Spellistor", "playlist", ""], ["albums", "Album", "vinyl", ""], ["artists", "Artister", "person", ""],
-  ["most", "Ofta spelade", "heart", "Förslag"], ["recent", "Nyligen spelade", "clock", "Förslag"], ["added", "Nyinkommet", "spark", "Förslag"],
-];
-
+// One of the library's lists: fetched from the player when its step is first shown.
 function viewLibrary() {
-  if (!state.library) return { key: "unset", html: message("Biblioteket är inte inställt", "Jellyfins API-nyckel saknas.") };
-  const page = library[library.length - 1];
-  if (library.length === 1) {
-    return {
-      key: "ways", html: `<div class="page"><div class="head"><div class="titles"><h2>Bibliotek</h2></div></div><div class="ways">${WAYS.map(([path, name, symbol, label]) =>
-        `<button class="card way" data-open="${path}" data-title="${esc(name)}">${icon(symbol)}<span class="label">${label}</span><span class="name">${esc(name)}</span></button>`).join("")}</div></div>`,
-    };
-  }
-  const head = `<div class="head"><button class="round" data-back aria-label="Tillbaka">${icon("back")}</button><div class="titles"><h2>${esc(page.title)}</h2></div></div>`;
+  const page = here();
+  const head = `<div class="head"><div class="titles"><h2>${esc(page.title)}</h2></div></div>`;
   if (page.error) {
     return { key: "error" + page.path, html: `<div class="page">${head}${message("Servern svarar inte", "Fel: Jellyfin gick inte att nå.", `<button class="knapp" data-retry>Försök igen</button>`, true)}</div>` };
   }
@@ -219,26 +260,55 @@ function viewBluetooth() {
   return { key: JSON.stringify(b), html };
 }
 
-const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth };
+// Inställningar: the volume out to the amplifier, and the screen's light. A
+// touch is one step; held, it keeps going.
+function viewSettings() {
+  const v = state.volume;
+  const stepper = (action, down, up, value) => `
+    <button class="round" data-hold="${action}" data-args='${JSON.stringify(down)}' aria-label="Mindre">${icon("minus")}</button>
+    <span class="value">${value}</span>
+    <button class="round" data-hold="${action}" data-args='${JSON.stringify(up)}' aria-label="Mer">${icon("plus")}</button>`;
+  const html = `<div class="page">
+    <div class="head"><div class="titles"><h2>Inställningar</h2></div></div>
+    <div class="settings">
+      <div class="card setting">
+        <div class="what"><span class="name">Volym ut</span><span class="label">Högst ${v.cap}</span></div>
+        ${stepper("volume", { delta: -1 }, { delta: 1 }, `<span id="volume"${v.muted ? ' class="muted"' : ""}>${v.level}</span>`)}
+        <button class="knapp${v.muted ? " on" : ""}" data-do="mute">${v.muted ? "Tyst" : "Tysta"}</button>
+      </div>
+      <div class="card setting">
+        <div class="what"><span class="name">Skärmens ljus</span><span class="label">Procent</span></div>
+        ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
+        <button class="knapp" data-do="sleep">Släck</button>
+      </div>
+    </div>
+  </div>`;
+  return { key: JSON.stringify([v, state.brightness]), html };
+}
 
+const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings };
+
+let railDrawn = "";
 function draw() {
   if (!state) return;
   document.documentElement.dataset.theme = state.theme || "paper";
   $("#sleep").hidden = !state.asleep;
-  if (tab === "cd" && !state.cd) tab = "home";     // the disc was taken out
-  $("#home").classList.toggle("on", tab === "home");
-  $("#level").textContent = state.volume.level;
-  $("#level").classList.toggle("muted", state.volume.muted);
-  const view = VIEWS[tab]();
-  if (tab + view.key !== drawn) {
-    drawn = tab + view.key;
+  const p = state.playing;
+  const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live]]);
+  if (railKey !== railDrawn) {
+    railDrawn = railKey;
+    $("#rail").innerHTML = rail();
+  }
+  const view = VIEWS[here().view]();
+  if (here().view + view.key !== drawn) {
+    drawn = here().view + view.key;
     $("#view").innerHTML = view.html;
     view.after?.();
   }
   view.update?.();
 }
 
-// ---------------------------------------------------------------- the library's pages
+// ---------------------------------------------------------------- the library's lists
 
 async function load(page) {
   delete page.error;
@@ -255,56 +325,53 @@ async function load(page) {
 }
 
 function open(path, title) {
-  const top = library[library.length - 1];
-  if ($(".scroll")) top.scroll = $(".scroll").scrollTop;       // where the list was, for coming back
-  const page = { path, title, sorted: ["albums", "artists", "playlists"].includes(path) };
-  library.push(page);
+  const from = here();
+  keepScroll();
+  const page = { view: "library", path, title, sorted: ["albums", "artists", "playlists"].includes(path) };
+  trail.push(page);
+  arrive(from);
   load(page);
 }
 
 // ---------------------------------------------------------------- touches
 
-// The column at the left: home, the volume (a touch is one step, held it keeps
-// going; the number mutes) and the screen's light.
-$("#rail").innerHTML = `
-  <div class="group"><button class="round" id="home" data-tab="home" aria-label="Hem">${icon("home")}</button></div>
-  <div class="group">
-    <button class="round" id="up" aria-label="Högre">${icon("plus")}</button>
-    <button id="level" aria-label="Tyst">–</button>
-    <button class="round" id="down" aria-label="Lägre">${icon("minus")}</button>
-  </div>
-  <div class="group"><button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button></div>`;
-
-function hold(button, delta) {
-  let timer = null;
-  const stop = () => { clearTimeout(timer); timer = null; };
-  const step = (wait) => { send("volume", { delta }); timer = setTimeout(step, wait, 110); };
-  button.addEventListener("pointerdown", (e) => { e.preventDefault(); stop(); step(450); });
-  for (const name of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(name, stop);
-}
-hold($("#up"), 1);
-hold($("#down"), -1);
-$("#level").addEventListener("click", () => send("mute"));
+// Back: a touch goes one step back, held it goes home.
+let held = null, wentHome = false;
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("#back")) return;
+  wentHome = false;
+  held = setTimeout(() => { wentHome = true; go("home"); }, 600);
+});
+for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(held));
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-tab],[data-do],[data-open],[data-back],[data-retry]");
+  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry]");
   if (!el) return;
-  if (el.dataset.tab) {
-    if (el.dataset.tab === "home") library.length = 1;      // home starts the library over
-    go(el.dataset.tab);
+  if (el.id === "back") {
+    if (!wentHome) back();
+  } else if (el.dataset.go) {
+    go(el.dataset.go);
   } else if (el.dataset.do) {
     send(el.dataset.do, JSON.parse(el.dataset.args || "{}"));
     if (el.dataset.then) go(el.dataset.then);
   } else if (el.dataset.open) {
     open(el.dataset.open, el.dataset.title);
-  } else if ("back" in el.dataset) {
-    library.pop();
-    drawn = "";
-    draw();
   } else if ("retry" in el.dataset) {
-    load(library[library.length - 1]);
+    load(here());
   }
 });
+
+// A stepper's button: a touch is one step, held it keeps going.
+let stepping = null;
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target.closest("[data-hold]");
+  if (!el) return;
+  e.preventDefault();
+  clearTimeout(stepping);
+  const step = (wait) => { send(el.dataset.hold, JSON.parse(el.dataset.args)); stepping = setTimeout(step, wait, 110); };
+  step(450);
+});
+for (const name of ["pointerup", "pointercancel", "pointerleave"]) document.addEventListener(name, () => clearTimeout(stepping), true);
 
 // A touch on the line under what plays goes to that place in the track.
 document.addEventListener("pointerdown", (e) => {
@@ -347,6 +414,11 @@ events.onmessage = (e) => {
   const next = JSON.parse(e.data);
   const turn = state && next.show !== state.show;   // a disc was put in, or a phone began to play
   state = next;
+  if (!state.cd && trail.some((step) => step.view === "cd")) {     // the disc was taken out
+    const from = here();
+    trail.length = trail.findIndex((step) => step.view === "cd");
+    arrive(from);
+  }
   if (turn) go("now");
   draw();
 };

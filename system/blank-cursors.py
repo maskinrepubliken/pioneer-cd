@@ -5,7 +5,7 @@ but the compositor (cage) draws a pointer in the middle of the picture all
 the same; with XCURSOR_THEME set to this theme (pioneer-cd-screen.service)
 there is nothing to see. From Pioneer TV, which has the same trouble.
 
-    blank-cursors.py /usr/share/icons/pioneer-pickup-blank
+    blank-cursors.py /usr/share/pioneer-pickup/icons/default
 """
 import os
 import struct
@@ -44,4 +44,4 @@ def main(target: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "/usr/share/icons/pioneer-pickup-blank")
+    main(sys.argv[1] if len(sys.argv) > 1 else "/usr/share/pioneer-pickup/icons/default")
