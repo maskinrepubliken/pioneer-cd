@@ -94,17 +94,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---- home: every way in as a tile, three by three ---- */
 .home { height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 14px; padding: 18px 20px 18px 18px; }
-.tile { display: flex; flex-direction: column; justify-content: flex-end; padding: 14px 16px; min-width: 0; }
-.tile .icon { font-size: 42px; stroke-width: 1.3; color: var(--ink-muted); margin-bottom: auto; }
-.tile.off .icon { color: var(--line-strong); }
-.tile .name { font-size: 19px; }
-.tile .label { max-width: 100%; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 8px 10px 12px; min-width: 0; text-align: center; }
+/* its drawing (art.js) fills what the words leave */
+.tile .art { flex: 1; min-height: 0; width: 100%; }
+.tile.off .art { opacity: 0.35; }
+.tile .name { font-size: 17px; white-space: nowrap; }
+.tile .label { max-width: 100%; height: 16px; line-height: 16px; font-size: 11px; }
 
 /* a picture, or the sunken paper standing in for it */
 .cover { position: relative; flex: none; overflow: hidden; border-radius: var(--radius-s); background: var(--paper-sunken);
   display: flex; align-items: center; justify-content: center; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.cover .icon { width: 44%; height: 44%; stroke-width: 1; color: var(--line-strong); }
+.cover .art { width: 84%; height: 84%; }
 .cover .initial { font: 900 26px/1 var(--font-display); color: var(--ink-faint); }
 
 /* how far: a thin line */

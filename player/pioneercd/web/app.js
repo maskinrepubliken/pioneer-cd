@@ -89,9 +89,11 @@ function back() {
 // The letter a name is found under in a long list: its first, or # for a number or a sign.
 const letterOf = (name) => { const c = name.slice(0, 1).toUpperCase(); return /\p{L}/u.test(c) ? c : "#"; };
 
-// A picture, over what stands in for it when there is none: a drawn disc, or the name's first letter.
-function cover(src, name) {
-  const under = name == null ? icon("vinyl") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
+// A picture, over what stands in for it when there is none: the drawing of where
+// it plays from (art.js, as on the home page), or in a list the name's first letter.
+const ART_OF = { cd: "cd", radio: "radio", bluetooth: "bluetooth", library: "albums" };
+function cover(src, name, source) {
+  const under = name == null ? art(ART_OF[source] || "albums") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
   return `<div class="cover">${under}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>`;
 }
 
@@ -141,17 +143,17 @@ const WAYS = [
 function viewHome() {
   const p = state.playing, d = state.cd, b = state.bluetooth;
   const tile = (attr, name, symbol, note, off, on) => off
-    ? `<div class="card tile off">${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
-    : `<button class="card tile${on ? " on" : ""}${on && p && !p.paused ? " lit" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
+    ? `<div class="card tile off">${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
+    : `<button class="card tile${on ? " on" : ""}${on && p && !p.paused ? " lit" : ""}" ${attr}>${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const way = (path) => {
-    const [, name, symbol, label] = WAYS.find((w) => w[0] === path);
-    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library);
+    const [, name, , label] = WAYS.find((w) => w[0] === path);
+    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, path, state.library ? label : "Inte inställt", !state.library);
   };
   const tiles = [
     // With no disc in, a touch on CD opens the tray at once.
-    shown.cd && tile(!d && state.drive === "empty" ? 'data-do="eject"' : 'data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
+    shown.cd && tile(!d && state.drive === "empty" ? 'data-do="eject"' : 'data-go="cd"', "CD", "cd", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
       : state.drive === "open" ? "Luckan öppen" : state.drive ? "Ingen skiva" : "Ingen läsare", !state.drive, playing("cd")),
     way("most"), way("recent"), way("albums"), way("artists"), way("playlists"), way("added"),
     shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
@@ -182,7 +184,7 @@ function viewNow() {
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
   const html = `<section class="now" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
     <div class="left">
-      ${cover(p.cover)}
+      ${cover(p.cover, null, p.source)}
       <div class="transport">
         <button class="round" data-do="step" data-args='{"delta":-1}' aria-label="Föregående">${icon("prev", true)}</button>
         <button class="round main" data-do="toggle" aria-label="Spela eller pausa">${icon(mainIcon(p), mainIcon(p) !== "pause")}</button>
@@ -245,7 +247,7 @@ function viewCd() {
       : saving ? `<button class="knapp" disabled>Sparar: ${esc(saving)}</button>`
         : `<button class="knapp primar" data-do="save">Spara skivan</button>`;
   const html = `<div class="page">
-    <div class="head">${cover(d.cover + "?w=120")}
+    <div class="head">${cover(d.cover + "?w=120", null, "cd")}
       <div class="titles"><h2>${esc(d.title)}</h2><div class="sub">${esc([d.artist, d.year].filter(Boolean).join(" · "))}</div></div>${save}
       <button class="round" data-do="eject" aria-label="Mata ut skivan">${icon("eject")}</button></div>
     <div class="scroll"><div class="rows">${d.tracks.map((t, i) => `
@@ -526,7 +528,7 @@ function drawRest(p) {
   const key = JSON.stringify([p.cover, state.bluetooth.name]);
   if (key !== restDrawn) {
     restDrawn = key;
-    rest.innerHTML = `<div class="turn"><div class="faces">${cover(p.cover)}
+    rest.innerHTML = `<div class="turn"><div class="faces">${cover(p.cover, null, p.source)}
         <div class="what"><span class="from"></span><b></b><span class="by"></span><span class="of"></span></div></div></div>
       <div class="dial"><span class="deco left">${DECO}</span><span class="name">${esc(state.bluetooth.name)}</span><span class="deco right">${DECO}</span></div>`;
   }
