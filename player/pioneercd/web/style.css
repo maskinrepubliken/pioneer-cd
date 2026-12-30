@@ -37,21 +37,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 #view { flex: 1; min-width: 0; height: 480px; position: relative; }
 #sleep { position: fixed; inset: 0; background: #000; z-index: 10; }
-/* Resting while it plays: on black, the cover, and the player's name as on the
-   dial of the radio it stands beside (a Philips B4X92A, 1959): narrow capitals
-   in the cream of the dial's glass, over the scale's line with its red needle. */
+/* Resting while it plays: on black, the cover and one line, the player's name,
+   set as the band labels on the dial of the radio it stands beside (a Philips
+   B4X92A, 1959: FM, MV and PU in wide capitals, cream on the black glass). */
 #rest { position: fixed; inset: 0; z-index: 9; background: #000; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 22px; }
+  justify-content: center; gap: 26px; }
 #rest[hidden] { display: none; }
 #rest .cover { width: 320px; height: 320px; border-radius: 4px; background: #14100d; }
 #rest .cover .icon { color: #3f3934; }
-.dial { width: 420px; text-align: center; color: #e9dcae; }
-.dial span { display: block; font: 500 30px/1 "Barlow Condensed", var(--font-ui); letter-spacing: 0.3em; text-indent: 0.3em; text-transform: uppercase;
-  white-space: nowrap; overflow: hidden; }
-.scale { position: relative; height: 16px; margin-top: 12px;
-  background: linear-gradient(#e9dcae, #e9dcae) left 50% / 100% 1px no-repeat,
-    repeating-linear-gradient(to right, #e9dcae 0 1px, transparent 1px 21px) left 50% / 100% 7px no-repeat; }
-.scale i { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: #c8402f; }
+#rest .dial { max-width: 760px; font: 400 24px/1 "Michroma", var(--font-ui); letter-spacing: 0.18em; text-indent: 0.18em; text-transform: uppercase;
+  color: #dcc79a; white-space: nowrap; overflow: hidden; }
 
 /* ---- capsules: primary ochre, secondary paper with a line-strong edge ---- */
 .knapp { height: 60px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;

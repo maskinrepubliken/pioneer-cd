@@ -482,20 +482,15 @@ function press(k) {
 
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry };
 
-// Resting: nothing was touched for a while, but it plays. On black, the cover,
-// the player's name in the capitals of a radio dial, and under it the dial's
-// line, its needle where the track is.
+// Resting: nothing was touched for a while, but it plays. On black, the cover
+// and the player's name, nothing else.
 let restDrawn = "";
 function drawRest(p) {
   const rest = $("#rest");
   rest.hidden = !state.resting || !p;
-  if (rest.hidden) { restDrawn = ""; return; }
-  const key = JSON.stringify([p.cover, state.bluetooth.name]);
-  if (key !== restDrawn) {
-    restDrawn = key;
-    rest.innerHTML = `${cover(p.cover)}<div class="dial"><span>${esc(state.bluetooth.name)}</span><div class="scale"><i></i></div></div>`;
-  }
-  $(".scale i", rest).style.left = `${p.duration ? Math.min(100, (100 * p.position) / p.duration) : 50}%`;
+  const key = rest.hidden ? "" : JSON.stringify([p.cover, state.bluetooth.name]);
+  if (key && key !== restDrawn) rest.innerHTML = `${cover(p.cover)}<div class="dial">${esc(state.bluetooth.name)}</div>`;
+  restDrawn = key;
 }
 
 let railDrawn = "";

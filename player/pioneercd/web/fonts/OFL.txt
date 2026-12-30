@@ -4,4 +4,4 @@ The fonts in this folder are licensed under the SIL Open Font License, Version 1
 - Rubik, Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 - Fraunces, Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
 - IBM Plex Sans and IBM Plex Mono, Copyright 2017 IBM Corp. (https://github.com/IBM/plex)
-- Barlow Condensed, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+- Michroma, Copyright 2011 Vernon Adams (https://fonts.google.com/specimen/Michroma)
