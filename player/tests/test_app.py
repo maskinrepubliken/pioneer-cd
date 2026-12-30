@@ -99,3 +99,14 @@ def test_the_screen_rests_while_it_plays_and_sleeps_when_it_does_not(tmp_path):
     app.do("toggle", {}, 603)                       # stopped
     app.tick(1300)
     assert app.asleep and not app.resting
+
+
+def test_the_shortest_wait_is_twelve_seconds(tmp_path):
+    app = player(tmp_path)
+    for _ in range(12):
+        app.do("sleep_after", {"delta": -1}, 1)
+    assert app.settings["sleep_seconds"] == 12
+    app.do("sleep_after", {"delta": 1}, 2)
+    assert app.settings["sleep_seconds"] == 36
+    app.tick(40)
+    assert app.asleep

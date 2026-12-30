@@ -20,7 +20,7 @@ import time
 from . import cd, jellyfin, radio, rip
 
 TIMER_MINUTES = [0, 10, 20, 30, 50, 60]   # Sovtimer's steps; 0 is off
-SLEEP_MINUTES = [1, 2, 5, 10, 15, 30, 60, 0]  # the steps for when the screen goes dark by itself; 0 is never
+SLEEP_SECONDS = [12, 36, 60, 120, 300, 600, 900, 1800, 3600, 0]   # the steps for when the screen goes dark by itself; 0 is never
 FADE_SECONDS = 30                         # the timer's last half minute fades out
 FADE_DB = 40
 EMPTY_SECONDS = 3                         # how long the tray is shut empty to count as the disc taken out
@@ -45,9 +45,10 @@ class Settings:
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
                 "bluetooth_boost": 8, "flipped": 0,
                 "bluetooth_name": "Pioneer Pickup",
+                "sleep_seconds": -1,        # set on the screen; until then, the config's sleep_minutes
                 "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
     SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
-    KEPT = ("volume", "brightness", "flipped", "sleep_minutes", "bluetooth_name") + tuple("show_" + s for s in SOURCES)
+    KEPT = ("volume", "brightness", "flipped", "sleep_seconds", "bluetooth_name") + tuple("show_" + s for s in SOURCES)
 
     def __init__(self, path, config=None):
         self.path = path
@@ -61,6 +62,8 @@ class Settings:
             pass
 
     def __getitem__(self, name):
+        if name == "sleep_seconds" and self.values[name] < 0:
+            return round(self.values["sleep_minutes"] * 60)
         return self.values[name]
 
     def set(self, name, value):
@@ -204,7 +207,7 @@ class App:
             "asleep": self.asleep, "resting": self.resting, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
             "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
-            "sleep_minutes": self.settings["sleep_minutes"],
+            "sleep_seconds": self.settings["sleep_seconds"],
             "shown": {s: bool(self.settings["show_" + s]) for s in Settings.SOURCES},
             "playing": self.playing_state(now),
             "options": {"shuffle": self.shuffled, "repeat": self.repeat,
@@ -336,12 +339,12 @@ class App:
         if self.screen:
             self.screen.light(level)
 
-    def do_sleep_minutes(self, delta):
-        """Minutes without a touch before the screen goes dark: a step shorter or longer; after the longest, never."""
-        now = self.settings["sleep_minutes"]
-        at = SLEEP_MINUTES.index(now) if now in SLEEP_MINUTES else SLEEP_MINUTES.index(10)
-        at = max(0, min(len(SLEEP_MINUTES) - 1, at + (1 if int(delta) > 0 else -1)))
-        self.settings.set("sleep_minutes", SLEEP_MINUTES[at])
+    def do_sleep_after(self, delta):
+        """How long without a touch before the screen goes dark: a step shorter or longer; after the longest, never."""
+        now = self.settings["sleep_seconds"]
+        at = SLEEP_SECONDS.index(now) if now in SLEEP_SECONDS else SLEEP_SECONDS.index(600)
+        at = max(0, min(len(SLEEP_SECONDS) - 1, at + (1 if int(delta) > 0 else -1)))
+        self.settings.set("sleep_seconds", SLEEP_SECONDS[at])
 
     def do_skip(self, seconds):
         """A few seconds on or back in what plays (not the radio, which is live)."""
@@ -852,8 +855,8 @@ class App:
             self.disc_taken_out()
         if self.disc_put_in:
             self.disc_in(now)
-        minutes = self.settings["sleep_minutes"]
-        if minutes and not self.asleep and not self.resting and now - self.last_press > minutes * 60:
+        after = self.settings["sleep_seconds"]
+        if after and not self.asleep and not self.resting and now - self.last_press > after:
             self.rest() if self.sounding() else self.go_to_sleep()
         if self.resting:        # what played has ended, or was paused from a phone: dark after a while
             self.silent_since = None if self.sounding() else (self.silent_since or now)

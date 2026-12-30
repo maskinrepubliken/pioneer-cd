@@ -145,7 +145,8 @@ function viewHome() {
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const tiles = [
-    shown.cd && tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
+    // With no disc in, a touch on CD opens the tray at once.
+    shown.cd && tile(!d && state.drive === "empty" ? 'data-do="eject"' : 'data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
       : state.drive === "open" ? "Luckan öppen" : state.drive ? "Ingen skiva" : "Ingen läsare", !state.drive, playing("cd")),
     shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
     shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
@@ -365,7 +366,7 @@ function viewWifi() {
 }
 
 function viewConfig() {
-  const v = state.volume;
+  const v = state.volume, after = state.sleep_seconds;
   const stepper = (action, down, up, value) => `
     <button class="round" data-hold="${action}" data-args='${JSON.stringify(down)}' aria-label="Mindre">${icon("minus")}</button>
     <span class="value">${value}</span>
@@ -382,8 +383,8 @@ function viewConfig() {
       ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
     </div>
     <div class="card setting">
-      <div class="what"><span class="name">Släcks efter</span><span class="label">${state.sleep_minutes ? "Minuter utan tryck" : "Släcks inte själv"}</span></div>
-      ${stepper("sleep_minutes", { delta: -1 }, { delta: 1 }, state.sleep_minutes || "–")}
+      <div class="what"><span class="name">Släcks efter</span><span class="label">${!after ? "Släcks inte själv" : after < 60 ? "Sekunder utan tryck" : "Minuter utan tryck"}</span></div>
+      ${stepper("sleep_after", { delta: -1 }, { delta: 1 }, !after ? "–" : after < 60 ? after : after / 60)}
     </div>
     <div class="card setting">
       <div class="what"><span class="name">Skärmens håll</span><span class="label">${state.flipped ? "Vänd" : "Rak"}</span></div>
@@ -411,7 +412,7 @@ function viewSettings() {
     <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}</div>
     ${settingsPart === "wifi" ? viewWifi() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_minutes, state.shown, state.bluetooth.name];
+  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 
