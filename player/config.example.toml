@@ -1,4 +1,4 @@
-# Pioneer Pickup, /etc/pioneer-cd/config.toml. install.sh copies this file there
+# Pioneer CD, /etc/pioneer-cd/config.toml. install.sh copies this file there
 # the first time; restart after a change: sudo systemctl restart pioneer-cd
 
 [player]

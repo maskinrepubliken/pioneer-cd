@@ -1,5 +1,5 @@
 [Unit]
-Description=Pioneer Pickup: the player behind the touch screen
+Description=Pioneer CD: the player behind the touch screen
 Wants=network-online.target
 After=network-online.target sound.target
 

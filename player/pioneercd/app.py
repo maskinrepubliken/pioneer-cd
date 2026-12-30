@@ -66,7 +66,7 @@ class Settings:
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
                 "bluetooth_boost": 8, "flipped": 0, "mono": 0,
-                "bluetooth_name": "Pioneer Pickup",
+                "bluetooth_name": "Pioneer CD",
                 "sleep_seconds": -1,        # set on the screen; until then, the config's sleep_minutes
                 "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
     SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
@@ -184,6 +184,7 @@ class App:
         self.server = False         # whether Jellyfin answers, as last asked (watch_server)
         self.addresses = {"lan": None, "tailscale": None}     # ours, as last looked (watch_server)
         self.net_checked = self.net_scanned = 0
+        self.joining = False        # a saved network is being looked for and joined (join_known)
         self.waiting_plays = os.path.join(self.state_dir, "plays-waiting.jsonl")   # counted with no server, to send
         self.disk_told = (0, None)  # when the disk was last summed up for the screen, and the sum
         self.kept = {}              # the library's lists as fetched: key -> {"at", "page", "tracks"}
@@ -710,6 +711,20 @@ class App:
                 time.sleep(1800 if self.server else 30)
         threading.Thread(target=run, daemon=True).start()
 
+    def join_known(self):
+        """With no network: listens for the saved ones and joins the preferred one in reach
+        (a phone's hotspot just turned on), in the background. NetworkManager would by
+        itself too, but gives a network up after a few tries: this never does."""
+        self.joining = True
+        def run():
+            try:
+                wifi.auto()
+            except Exception as e:
+                print("wifi: auto:", type(e).__name__, flush=True)
+            finally:
+                self.joining = False
+        threading.Thread(target=run, daemon=True).start()
+
     def watch_server(self):
         """In the background: whether Jellyfin answers, asked every quarter of a minute. When
         it does again, the plays counted without it are sent."""
@@ -1201,6 +1216,6 @@ class App:
         if now - self.net_checked > 5:
             self.net_checked = now
             self.online = wifi.online()
-            if not self.online and now - self.net_scanned > 20:
+            if not self.online and now - self.net_scanned > 20 and not self.joining:
                 self.net_scanned = now
-                wifi.rescan()
+                self.join_known()

@@ -88,12 +88,6 @@ def tailscale():
             "on": status.get("BackendState") == "Running" and bool(me.get("Online"))}
 
 
-def rescan():
-    """Has the radio listen anew, and does not wait for it. With no network, NetworkManager
-    then joins a saved one it hears by itself: a phone's hotspot just turned on."""
-    subprocess.Popen(["nmcli", "device", "wifi", "rescan"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
 left = False        # the Wi-Fi was left by hand (leave): nothing is joined by itself until one is joined by hand
 
 

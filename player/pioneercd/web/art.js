@@ -1,4 +1,4 @@
-// Pioneer Pickup's illustrations, drawn as Pioneer TV's are (its
+// Pioneer CD's illustrations, drawn as Pioneer TV's are (its
 // extension/launcher/shared/art.js): soft objects lit from the top left, an
 // ink line around them, standing on a cast shadow. One for each way in on the
 // home page; the same one stands in for a cover that is missing. The

@@ -1,4 +1,4 @@
-// Pioneer Pickup's touch screen. It draws the player's state (sent over
+// Pioneer CD's touch screen. It draws the player's state (sent over
 // /api/events whenever it changes) and posts what is touched to /api/do. The
 // player decides; the page only shows. See ../web.py and ../app.py.
 

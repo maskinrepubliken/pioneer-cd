@@ -28,7 +28,7 @@ def main(target: str) -> None:
     root = Path(target)
     cursors = root / "cursors"
     cursors.mkdir(parents=True, exist_ok=True)
-    (root / "index.theme").write_text("[Icon Theme]\nName=Pioneer Pickup blank\nComment=No pointer at all\n")
+    (root / "index.theme").write_text("[Icon Theme]\nName=Pioneer CD blank\nComment=No pointer at all\n")
     blank = cursors / "blank"
     blank.write_bytes(xcursor())
     # Every name any installed theme has, and the usual ones besides.

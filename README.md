@@ -1,4 +1,4 @@
-# Pioneer Pickup
+# Pioneer CD
 
 A music player for a Raspberry Pi 4 with a 7" touch screen: CDs from a USB drive, a Jellyfin
 library, radio and Bluetooth from a phone, played into the pick-up input of an old radio. It was
@@ -133,8 +133,11 @@ The screen says it quietly: the settings button on the home page has a mark, and
 System tells what waits to be sent. There are no error boxes.
 
 **Wi-Fi in a hurry.** Inställningar opens on Wifi, looks for networks and joins a saved one in
-reach. With no network at all the player listens for one every twenty seconds, so a phone's
-hotspot that is turned on is joined with nothing touched.
+reach. With no network at all the player listens every twenty seconds and joins the saved network
+in reach that is preferred, so a phone's hotspot that is turned on is joined with nothing
+touched, and so is one in reach when the Pi starts. Which is preferred is NetworkManager's
+own setting: `nmcli connection modify "<name>" connection.autoconnect-priority 20
+connection.autoconnect-retries 0` puts a network first and has it tried for ever.
 
 ### The disk
 

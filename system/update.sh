@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pioneer Pickup's update, started from the screen (Inställningar, System) as
+# Pioneer CD's update, started from the screen (Inställningar, System) as
 # pioneer-cd-update.service, as root: what is new on GitHub is fetched into
 # the checkout the player runs from, and installed, which restarts the player
 # and the screen. How it went is left in /var/lib/pioneer-cd/last-update.json

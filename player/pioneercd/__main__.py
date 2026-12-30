@@ -1,4 +1,4 @@
-"""Pioneer Pickup: python3 -m pioneercd
+"""Pioneer CD: python3 -m pioneercd
 
 Reads /etc/pioneer-cd/config.toml (see config.example.toml), keeps its own
 settings in $STATE_DIRECTORY (systemd's StateDirectory) and mpv's socket in

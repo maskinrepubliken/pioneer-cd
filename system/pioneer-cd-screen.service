@@ -1,5 +1,5 @@
 [Unit]
-Description=Pioneer Pickup: the touch screen, a browser on the player's page
+Description=Pioneer CD: the touch screen, a browser on the player's page
 # cage is a Wayland compositor that shows one program, full screen: here
 # Chromium, on http://127.0.0.1:8080/ (the player, pioneer-cd.service).
 After=pioneer-cd.service systemd-user-sessions.service getty@tty1.service

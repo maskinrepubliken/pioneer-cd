@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Pioneer Pickup on Raspberry Pi OS Lite. Run from the checkout:
+# Installs Pioneer CD on Raspberry Pi OS Lite. Run from the checkout:
 #   sudo system/install.sh
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -84,4 +84,4 @@ sync
 systemctl daemon-reload
 systemctl enable bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd pioneer-cd-screen
 systemctl restart bluetooth bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd pioneer-cd-screen
-echo "Pioneer Pickup runs. Logs: journalctl -u pioneer-cd -f"
+echo "Pioneer CD runs. Logs: journalctl -u pioneer-cd -f"

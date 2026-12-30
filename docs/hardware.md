@@ -1,4 +1,4 @@
-# Pioneer Pickup: the hardware
+# Pioneer CD: the hardware
 
 Everything needed to build the player again: the parts, how they connect, how the power is
 wired, and how to check each step. The software side is in the [README](../README.md).

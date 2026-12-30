@@ -14,7 +14,7 @@
     .gp{stroke:#9334e6;stroke-width:5;fill:none}
     .lg{font-size:15px;fill:#333}
   </style>
-  <text x="500" y="44" class="t" style="font-size:28px">Pioneer Pickup: what connects to what</text>
+  <text x="500" y="44" class="t" style="font-size:28px">Pioneer CD: what connects to what</text>
 
   <rect x="370" y="230" width="260" height="130" rx="16" fill="#e3f2fd" stroke="#1a73e8" stroke-width="3"/>
   <text x="500" y="280" class="t" style="font-size:24px">Raspberry Pi 4</text>
