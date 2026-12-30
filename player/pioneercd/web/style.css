@@ -30,6 +30,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .round:active { background: var(--paper-hover); color: var(--ink); }
 .round.on { background: var(--ochre); border-color: var(--ochre); color: var(--on-ochre); }
 .round.off { color: var(--line-strong); border-color: var(--line); }
+/* Synk's arrows turn while a sync runs: with the lamp and the cover that turns over, what moves here. */
+.icon .turn { transform-box: view-box; transform-origin: 12px 12px; }
+.round.working { color: var(--ink); border-color: var(--ink); }
+.round.working .turn { animation: turn 2.4s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
 /* no internet: an empty hole at the settings button's shoulder (a filled one would say there is) */
 .round.offline::after { content: ""; position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border-radius: 50%;
   background: var(--paper); border: 2px solid var(--alarm); }

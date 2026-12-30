@@ -38,7 +38,8 @@ const PATHS = {
   eject: '<path d="M6 14l6-8 6 8z"/><path d="M6 18.500h12"/>',
   shift: '<path d="M12 4l7 8h-4v7H9v-7H5z"/>',
   erase: '<path d="M8 6h12v12H8l-5-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',
-  sync: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+  // Synk: a cloud, and two arrows going round it (they turn while a sync runs).
+  sync: '<g class="turn"><path d="M2.98 8.72A9.6 9.6 0 0 1 20.31 7.20M20.31 7.20L17.54 5.60M20.31 7.20L20.31 4.00M21.02 15.28A9.6 9.6 0 0 1 3.69 16.80M3.69 16.80L6.46 18.40M3.69 16.80L3.69 20.00"/></g><path d="M9.300 15a2.300 2.300 0 0 1-.25-4.590 3.100 3.100 0 0 1 6 .55A2.050 2.050 0 0 1 14.900 15z"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
 };
 const icon = (name, filled) => `<svg class="icon" viewBox="0 0 24 24"${filled ? ' style="fill:currentColor"' : ""}>${PATHS[name]}</svg>`;
@@ -134,7 +135,8 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 
 // ---------------------------------------------------------------- the column at the left
 
-// Back (home, when that is where back goes; held, it always goes home), with
+// Back (home, when that is where back goes; held, it always goes home; on the
+// home page itself it does nothing, and looks it), with
 // the settings under it on the home page (marked when there is no internet) and,
 // while the server answers, Synk; then what plays: its picture, which
 // At the foot what plays: its picture, which opens Spelas nu, and pause or
@@ -147,9 +149,9 @@ function rail() {
   const main = p && mainIcon(p);
   return `
     <div class="group">
-      <button class="round${atHome ? " on" : ""}" id="back" aria-label="${trail.length <= 2 ? "Hem" : "Tillbaka"}">${icon(trail.length <= 2 ? "home" : "back")}</button>
+      <button class="round${atHome ? " off" : ""}" id="back" aria-label="${trail.length <= 2 ? "Hem" : "Tillbaka"}">${icon(trail.length <= 2 ? "home" : "back")}</button>
       ${atHome ? `<button class="round${state.online ? "" : " offline"}" data-go="settings" aria-label="${state.online ? "Inställningar" : "Inställningar: inget internet"}">${icon("gear")}</button>` : ""}
-      ${atHome && state.server ? `<button class="round${state.sync.running ? " on" : ""}" data-go="sync" aria-label="Synk">${icon("sync")}</button>` : ""}
+      ${atHome && state.server ? `<button class="round${state.sync.running ? " working" : ""}" data-go="sync" aria-label="${state.sync.running ? "Synk pågår" : "Synk"}">${icon("sync")}</button>` : ""}
     </div>
     <div class="group">
       ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(picture(p.cover))}?w=120" alt="" onerror="this.remove()">` : ""}</button>
