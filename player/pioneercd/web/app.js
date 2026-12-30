@@ -132,7 +132,7 @@ function rail() {
 
 // ---------------------------------------------------------------- the views
 
-// Home: every way in, one touch away. The sources first, then the library's lists.
+// Home: every way in, one touch away: the disc, the library's lists, a phone, the radio.
 const WAYS = [
   ["playlists", "Spellistor", "playlist", ""], ["albums", "Album", "vinyl", ""], ["artists", "Artister", "person", ""],
   ["most", "Ofta spelade", "heart", "Förslag"], ["recent", "Nyligen spelade", "clock", "Förslag"], ["added", "Nyinkommet", "spark", "Förslag"],
@@ -145,13 +145,17 @@ function viewHome() {
     : `<button class="card tile${on ? " on" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
+  const way = (path) => {
+    const [, name, symbol, label] = WAYS.find((w) => w[0] === path);
+    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library);
+  };
   const tiles = [
     // With no disc in, a touch on CD opens the tray at once.
     shown.cd && tile(!d && state.drive === "empty" ? 'data-do="eject"' : 'data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
       : state.drive === "open" ? "Luckan öppen" : state.drive ? "Ingen skiva" : "Ingen läsare", !state.drive, playing("cd")),
-    shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
+    way("most"), way("recent"), way("albums"), way("artists"), way("playlists"), way("added"),
     shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
-    ...(shown.library ? WAYS.map(([path, name, symbol, label]) => tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library)) : []),
+    shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
@@ -660,14 +664,23 @@ document.addEventListener("pointermove", (e) => { if (e.buttons && e.target.clos
 document.addEventListener("pointerup", () => $(".bubble")?.remove());
 
 // Asleep or resting, the first touch only lights the screen. Awake, any touch keeps it lit.
-$("#sleep").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); send("touch"); });
+// The touch that lights the screen, or answers the resting one, does nothing
+// more: the page under it comes back while the finger is still down, and
+// would get the tap when it lifts. Until a moment after it has lifted, clicks
+// and the starts of touches are swallowed.
+let swallow = 0;
+const over = (e) => { e.preventDefault(); e.stopPropagation(); swallow = Infinity; };
+$("#sleep").addEventListener("pointerdown", (e) => { over(e); send("touch"); });
 $("#rest").addEventListener("pointerdown", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
+  over(e);
   if (Date.now() - restTold < 20000) return send("touch");     // the second touch: back to the page
   restTold = Date.now();
   draw();
 });
+for (const name of ["pointerup", "pointercancel"]) window.addEventListener(name, () => { if (swallow === Infinity) swallow = Date.now() + 500; }, true);
+for (const name of ["click", "pointerdown"]) window.addEventListener(name, (e) => {
+  if (Date.now() < swallow && !e.target.closest("#sleep,#rest")) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 let touched = 0;
 document.addEventListener("pointerdown", () => {
   if (Date.now() - touched > 5000) { touched = Date.now(); send("touch"); }
