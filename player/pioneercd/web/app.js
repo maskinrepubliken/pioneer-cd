@@ -260,7 +260,8 @@ function viewBluetooth() {
   return { key: JSON.stringify(b), html };
 }
 
-// Inställningar: the volume out to the amplifier, and the screen's light. A
+// Inställningar: the volume out to the amplifier, the screen's light, and which
+// way up the picture is (the screen may be mounted either way). A
 // touch is one step; held, it keeps going.
 function viewSettings() {
   const v = state.volume;
@@ -281,9 +282,13 @@ function viewSettings() {
         ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
         <button class="knapp" data-do="sleep">Släck</button>
       </div>
+      <div class="card setting">
+        <div class="what"><span class="name">Skärmens håll</span><span class="label">${state.flipped ? "Vänd" : "Rak"}</span></div>
+        <button class="knapp" data-do="flip">Vänd</button>
+      </div>
     </div>
   </div>`;
-  return { key: JSON.stringify([v, state.brightness]), html };
+  return { key: JSON.stringify([v, state.brightness, state.flipped]), html };
 }
 
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings };
@@ -292,6 +297,7 @@ let railDrawn = "";
 function draw() {
   if (!state) return;
   document.documentElement.dataset.theme = state.theme || "paper";
+  document.body.classList.toggle("flipped", state.flipped);
   $("#sleep").hidden = !state.asleep;
   const p = state.playing;
   const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live]]);

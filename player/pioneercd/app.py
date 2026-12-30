@@ -34,12 +34,12 @@ def clock(seconds):
 # ---------------------------------------------------------------- settings
 
 class Settings:
-    """What the config's [player] table sets (see config.example.toml). The volume
-    and the screen's brightness are also set on the screen (Inställningar), and
+    """What the config's [player] table sets (see config.example.toml). The volume,
+    the screen's brightness and which way up it is are also set on the screen (Inställningar), and
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
-                "bluetooth_boost": 8}
-    KEPT = ("volume", "brightness")
+                "bluetooth_boost": 8, "flipped": 0}
+    KEPT = ("volume", "brightness", "flipped")
 
     def __init__(self, path, config=None):
         self.path = path
@@ -192,7 +192,7 @@ class App:
         return {
             "asleep": self.asleep, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
-            "brightness": self.settings["brightness"],
+            "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
             "playing": self.playing_state(now),
             "options": {"shuffle": self.shuffled, "repeat": self.repeat,
                         "timer": max(1, math.ceil((self.timer_end - now) / 60)) if self.timer_end else 0},
@@ -322,6 +322,10 @@ class App:
         self.settings.set("brightness", level)
         if self.screen:
             self.screen.light(level)
+
+    def do_flip(self):
+        """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""
+        self.settings.set("flipped", 0 if self.settings["flipped"] else 1)
 
     def do_mute(self):
         self.volume.toggle_mute()
