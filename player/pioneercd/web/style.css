@@ -104,8 +104,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .after b { font: 400 18px/1.25 var(--font-prose); overflow: hidden; text-overflow: ellipsis; }
 .after i { font: 400 14px/1.25 var(--font-ui); color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 45%; }
 .now .foot { margin-top: auto; flex: none; height: 84px; display: flex; flex-direction: column; justify-content: center; }
-.seek { height: 40px; display: flex; align-items: center; }
-.seek .bar { flex: 1; height: 6px; background: var(--line); }
+.skip { display: flex; align-items: center; gap: 14px; }
+.skip .middle { flex: 1; min-width: 0; }
+.skip .round { width: 60px; height: 60px; font: 400 17px/1 var(--font-mono); color: var(--ink); }
+.seek { height: 44px; display: flex; align-items: center; touch-action: none; }
+.seek .bar { flex: 1; height: 8px; background: var(--line); pointer-events: none; }
 .seek .bar > span { background: var(--ochre); }
 .times { display: flex; justify-content: space-between; font: 400 15px/1 var(--font-mono); color: var(--ink-faint); }
 /* The radio is live and has no line to draw: the perforation, cropped to a band, in its place. */
@@ -143,7 +146,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* the letters down the side of a long list, to jump by */
 .letters { position: absolute; right: 0; top: 84px; bottom: 0; width: 46px; display: flex; flex-direction: column;
   justify-content: space-around; align-items: center; font: 400 13px/1 var(--font-mono); color: var(--ink-muted);
-  background: var(--paper-sunken); touch-action: none; }
+  touch-action: none; }
 .page.lettered .scroll { margin-right: 46px; }
 .bubble { position: absolute; right: 62px; top: 50%; width: 96px; height: 96px; margin-top: -48px; border-radius: var(--radius-card);
   background: var(--surface-ink); color: var(--on-dark); font: 900 52px/1 var(--font-display);

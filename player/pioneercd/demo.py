@@ -23,7 +23,8 @@ class Mpv:
     def command(self, *args):
         if args[0] == "seek":
             total = self.props.get("duration") or 0
-            self.props["time-pos"] = args[1] * total / 100 if args[2] == "absolute-percent" else args[1]
+            now = self.props.get("time-pos") or 0
+            self.props["time-pos"] = {"absolute-percent": args[1] * total / 100, "relative": now + args[1]}.get(args[2], args[1])
 
     def set(self, name, value):
         self.props[name] = value

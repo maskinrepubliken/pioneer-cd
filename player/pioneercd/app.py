@@ -19,6 +19,7 @@ import time
 from . import cd, jellyfin, radio, rip
 
 TIMER_MINUTES = [0, 10, 20, 30, 50, 60]   # Sovtimer's steps; 0 is off
+SLEEP_MINUTES = [1, 2, 5, 10, 15, 30, 60, 0]  # the steps for when the screen goes dark by itself; 0 is never
 FADE_SECONDS = 30                         # the timer's last half minute fades out
 FADE_DB = 40
 EMPTY_SECONDS = 3                         # how long the tray is shut empty to count as the disc taken out
@@ -39,7 +40,7 @@ class Settings:
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
                 "bluetooth_boost": 8, "flipped": 0}
-    KEPT = ("volume", "brightness", "flipped")
+    KEPT = ("volume", "brightness", "flipped", "sleep_minutes")
 
     def __init__(self, path, config=None):
         self.path = path
@@ -193,6 +194,7 @@ class App:
             "asleep": self.asleep, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
             "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
+            "sleep_minutes": self.settings["sleep_minutes"],
             "playing": self.playing_state(now),
             "options": {"shuffle": self.shuffled, "repeat": self.repeat,
                         "timer": max(1, math.ceil((self.timer_end - now) / 60)) if self.timer_end else 0},
@@ -322,6 +324,24 @@ class App:
         self.settings.set("brightness", level)
         if self.screen:
             self.screen.light(level)
+
+    def do_sleep_minutes(self, delta):
+        """Minutes without a touch before the screen goes dark: a step shorter or longer; after the longest, never."""
+        now = self.settings["sleep_minutes"]
+        at = SLEEP_MINUTES.index(now) if now in SLEEP_MINUTES else SLEEP_MINUTES.index(10)
+        at = max(0, min(len(SLEEP_MINUTES) - 1, at + (1 if int(delta) > 0 else -1)))
+        self.settings.set("sleep_minutes", SLEEP_MINUTES[at])
+
+    def do_skip(self, seconds):
+        """A few seconds on or back in what plays (not the radio, which is live)."""
+        seconds = float(seconds)
+        source = self.source()
+        if source == "cd":          # not past the ends of the track: that is what next and previous are for
+            _, t = self.cd_track()
+            pos = (self.mpv.props.get("time-pos") or 0) + seconds
+            self.mpv.command("seek", max(t["start"], min(t["start"] + t["seconds"] - 1, pos)), "absolute")
+        elif source == "jellyfin":
+            self.mpv.command("seek", seconds, "relative")
 
     def do_flip(self):
         """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""

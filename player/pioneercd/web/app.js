@@ -81,6 +81,9 @@ function back() {
 
 // ---------------------------------------------------------------- the pieces
 
+// The letter a name is found under in a long list: its first, or # for a number or a sign.
+const letterOf = (name) => { const c = name.slice(0, 1).toUpperCase(); return /\p{L}/u.test(c) ? c : "#"; };
+
 // A picture, over what stands in for it when there is none: a drawn disc, or the name's first letter.
 function cover(src, name) {
   const under = name == null ? icon("vinyl") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
@@ -97,24 +100,26 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 
 // ---------------------------------------------------------------- the column at the left
 
-// Back (home, when that is where back goes; held, it always goes home), then
-// what plays: its picture, which opens Spelas nu, and play and pause. At the
-// foot the settings and the screen's light.
+// Back (home, when that is where back goes; held, it always goes home), with
+// the settings under it on the home page; then what plays: its picture, which
+// opens Spelas nu, and pause or play. At the foot the screen's light.
 function rail() {
   const p = state.playing;
-  const home = trail.length <= 2;
+  const atHome = trail.length === 1;
   const now = here().view === "now";
+  // The button stops what plays (pause, or stop for the live radio), or starts what waits.
+  const main = p && mainIcon(p);
   return `
     <div class="group">
-      <button class="round${trail.length === 1 ? " on" : ""}" id="back" aria-label="${home ? "Hem" : "Tillbaka"}">${icon(home ? "home" : "back")}</button>
+      <button class="round${atHome ? " on" : ""}" id="back" aria-label="${trail.length <= 2 ? "Hem" : "Tillbaka"}">${icon(trail.length <= 2 ? "home" : "back")}</button>
+      ${atHome ? `<button class="round" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>` : ""}
     </div>
     <div class="group">
       ${p ? `<button class="round art${now ? " on" : ""}" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
-             <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="Spela eller pausa">${icon(mainIcon(p), mainIcon(p) !== "pause")}</button>`
+             <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="${p.paused ? "Spela" : "Pausa"}">${icon(main, main !== "pause")}</button>`
       : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
     </div>
     <div class="group">
-      <button class="round${here().view === "settings" ? " on" : ""}" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>
       <button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button>
     </div>`;
 }
@@ -154,7 +159,11 @@ function viewNow() {
     ? `<div class="after"><span class="label">Sedan</span>${p.queue.map((q) => `<p><b>${esc(q.title)}</b>${q.by && q.by !== p.subtitle ? `<i>${esc(q.by)}</i>` : ""}</p>`).join("")}</div>`
     : p.next ? `<div class="after"><span class="label">Sedan</span><p><b>${esc(p.next)}</b></p></div>` : "";
   const foot = p.live ? `<img class="perf" src="perforering-gles.svg" alt="">`
-    : p.duration ? `<div class="seek"${can("seek") ? " data-seek" : ""}><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>` : "";
+    : p.duration ? (can("seek")
+        ? `<div class="skip"><button class="round" data-hold="skip" data-every="300" data-args='{"seconds":-10}' aria-label="Tio sekunder bakåt">−10</button>
+            <div class="middle"><div class="seek" data-seek><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div></div>
+            <button class="round" data-hold="skip" data-every="300" data-args='{"seconds":10}' aria-label="Tio sekunder framåt">+10</button></div>`
+        : `<div class="seek"><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>`) : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
   const html = `<section class="now" data-theme="ink">
     <div class="left">
@@ -183,7 +192,7 @@ function viewNow() {
   // Drawn anew when anything but the time changes; the time only moves the line.
   return {
     key: JSON.stringify([{ ...p, position: 0 }, o]), html, update() {
-      if (p.live || !p.duration) return;
+      if (p.live || !p.duration || seeking) return;
       $("#pos").textContent = clock(p.position);
       $("#dur").textContent = clock(p.duration);
       $(".seek .bar span").style.width = `${Math.min(100, (100 * p.position) / p.duration)}%`;
@@ -239,9 +248,9 @@ function viewLibrary() {
   if (!page.rows.length) return { key: "empty" + page.path, html: `<div class="page">${head}${message("Här finns inget")}</div>` };
   // A long list in order of name gets its letters down the side, to jump by.
   const letters = page.rows.length > 30 && page.sorted
-    ? [...new Set(page.rows.map((r) => r.label.slice(0, 1).toUpperCase()))] : [];
+    ? [...new Set(page.rows.map((r) => letterOf(r.label)))] : [];
   const rows = page.rows.map((r, i) => `
-    <button class="row" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i }))}' data-then="now"`} data-letter="${esc(r.label.slice(0, 1).toUpperCase())}">
+    <button class="row" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i }))}' data-then="now"`} data-letter="${esc(letterOf(r.label))}">
       ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
       <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
       ${r.value ? `<span class="value">${esc(r.value)}</span>` : ""}${r.open ? `<span class="more">${icon("back")}</span>` : ""}
@@ -271,7 +280,7 @@ function viewSettings() {
     <button class="round" data-hold="${action}" data-args='${JSON.stringify(up)}' aria-label="Mer">${icon("plus")}</button>`;
   const html = `<div class="page">
     <div class="head"><div class="titles"><h2>Inställningar</h2></div></div>
-    <div class="settings">
+    <div class="scroll"><div class="settings">
       <div class="card setting">
         <div class="what"><span class="name">Volym ut</span><span class="label">Högst ${v.cap}</span></div>
         ${stepper("volume", { delta: -1 }, { delta: 1 }, `<span id="volume"${v.muted ? ' class="muted"' : ""}>${v.level}</span>`)}
@@ -283,12 +292,16 @@ function viewSettings() {
         <button class="knapp" data-do="sleep">Släck</button>
       </div>
       <div class="card setting">
+        <div class="what"><span class="name">Släcks efter</span><span class="label">${state.sleep_minutes ? "Minuter utan tryck" : "Släcks inte själv"}</span></div>
+        ${stepper("sleep_minutes", { delta: -1 }, { delta: 1 }, state.sleep_minutes || "–")}
+      </div>
+      <div class="card setting">
         <div class="what"><span class="name">Skärmens håll</span><span class="label">${state.flipped ? "Vänd" : "Rak"}</span></div>
         <button class="knapp" data-do="flip">Vänd</button>
       </div>
-    </div>
+    </div></div>
   </div>`;
-  return { key: JSON.stringify([v, state.brightness, state.flipped]), html };
+  return { key: JSON.stringify([v, state.brightness, state.flipped, state.sleep_minutes]), html };
 }
 
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings };
@@ -374,19 +387,33 @@ document.addEventListener("pointerdown", (e) => {
   if (!el) return;
   e.preventDefault();
   clearTimeout(stepping);
-  const step = (wait) => { send(el.dataset.hold, JSON.parse(el.dataset.args)); stepping = setTimeout(step, wait, 110); };
+  const every = Number(el.dataset.every) || 110;
+  const step = (wait) => { send(el.dataset.hold, JSON.parse(el.dataset.args)); stepping = setTimeout(step, wait, every); };
   step(450);
 });
 for (const name of ["pointerup", "pointercancel", "pointerleave"]) document.addEventListener(name, () => clearTimeout(stepping), true);
 
-// A touch on the line under what plays goes to that place in the track.
+// The line under what plays: a touch goes to that place in the track, and a
+// finger drawn along it moves the line with it and goes there when it lifts.
+let seeking = null;
+const seekAt = (e) => {
+  const box = seeking.getBoundingClientRect();
+  const fraction = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+  $(".bar span", seeking).style.width = `${100 * fraction}%`;
+  if (state.playing) $("#pos").textContent = clock(fraction * state.playing.duration);
+  return fraction;
+};
 document.addEventListener("pointerdown", (e) => {
-  const seek = e.target.closest("[data-seek]");
-  if (seek) {
-    const box = seek.getBoundingClientRect();
-    send("seek", { fraction: (e.clientX - box.left) / box.width });
-  }
+  seeking = e.target.closest("[data-seek]");
+  if (seeking) { seeking.setPointerCapture(e.pointerId); seekAt(e); }
 });
+document.addEventListener("pointermove", (e) => { if (seeking) seekAt(e); });
+document.addEventListener("pointerup", (e) => {
+  if (!seeking) return;
+  send("seek", { fraction: seekAt(e) });
+  seeking = null;
+});
+document.addEventListener("pointercancel", () => { seeking = null; });
 
 // The letters down the side of a long list: a finger on one, or drawn along them, jumps there.
 function letterAt(e) {
