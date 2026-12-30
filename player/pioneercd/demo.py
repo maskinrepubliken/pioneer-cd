@@ -142,6 +142,9 @@ def main():
             {"ssid": "Kaféet", "signal": 30, "secure": False, "saved": False, "active": False}]
     wifi.networks = lambda rescan=True: nets
     wifi.connect = lambda ssid, password=None: password != "fel-fel-fel"
+    wifi.auto = lambda: (nets, None)
+    wifi.online = lambda: True
+    wifi.rescan = lambda: None
     box = {"commit": "a1b2c3d", "date": "2026-12-30", "subject": "feat(screen): Inställningar, System", "behind": 0,
            "fetched": None, "updating": False, "last": None}
     system.status = lambda fetch=False: {**box, "behind": 2 if fetch else box["behind"], "fetched": True if fetch else None}

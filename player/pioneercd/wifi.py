@@ -5,6 +5,7 @@ by NetworkManager and joined again by itself. Passwords are passed on and
 never printed.
 """
 import re
+import socket
 import subprocess
 import time
 
@@ -49,6 +50,42 @@ def networks(rescan=True):
         if not old or net["active"] or (net["signal"] > old["signal"] and not old["active"]):
             found[net["ssid"]] = net
     return sorted(found.values(), key=lambda n: (not n["active"], not n["saved"], -n["signal"], n["ssid"].lower()))
+
+
+def online():
+    """Whether there is a way out to the internet at all (Wi-Fi, or a phone's): a route, not a test of it."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("1.1.1.1", 53))          # UDP: only looks the route up, sends nothing
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def rescan():
+    """Has the radio listen anew, and does not wait for it. With no network, NetworkManager
+    then joins a saved one it hears by itself: a phone's hotspot just turned on."""
+    subprocess.Popen(["nmcli", "device", "wifi", "rescan"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def auto():
+    """Listens anew and, if no Wi-Fi is joined, joins the saved network in reach that is
+    preferred (NetworkManager's priority, then the strongest). Returns (the networks, the
+    name of the one joined or None)."""
+    found = networks(rescan=True)
+    if any(n["active"] for n in found):
+        return found, None
+    known = saved()
+    def rank(n):
+        prio = _nmcli("-g", "connection.autoconnect-priority", "connection", "show", known[n["ssid"]]).stdout.strip()
+        return (int(prio) if prio.lstrip("-").isdigit() else 0, n["signal"])
+    here = sorted((n for n in found if n["saved"]), key=rank, reverse=True)
+    for n in here:
+        if connect(n["ssid"]):
+            return networks(rescan=False), n["ssid"]
+    return found, None
 
 
 def connect(ssid, password=None):

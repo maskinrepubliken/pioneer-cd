@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 
-from . import cd, jellyfin, radio, rip
+from . import cd, jellyfin, radio, rip, wifi
 
 TIMER_MINUTES = [0, 10, 20, 30, 50, 60]   # Sovtimer's steps; 0 is off
 SLEEP_SECONDS = [12, 36, 60, 120, 300, 600, 900, 1800, 3600, 0]   # the steps for when the screen goes dark by itself; 0 is never
@@ -180,6 +180,8 @@ class App:
         self.queue_title = self.queue_via = ""
         self.counted = set()        # queue positions already counted as played in Jellyfin
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
+        self.online = True          # whether there is a way out to the internet, as last looked
+        self.net_checked = self.net_scanned = 0
         self.kept = {}              # the library's lists as fetched: key -> {"at", "page", "tracks"}
         self.fetching = set()       # the lists being asked for anew in the background
         self.cache_dir = os.path.join(self.state_dir, "cache")
@@ -236,7 +238,7 @@ class App:
                                     for t in album["tracks"]])
         st = self.bt.state if self.bt else {}
         return {
-            "asleep": self.asleep, "resting": self.resting, "show": self.show, "theme": self.settings["theme"],
+            "asleep": self.asleep, "resting": self.resting, "show": self.show, "online": self.online, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
             "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]), "mono": bool(self.settings["mono"]),
             "sleep_seconds": self.settings["sleep_seconds"],
@@ -1073,3 +1075,11 @@ class App:
             self.fetch_radio()
         self.count_play()
         self.poll_bt(now)
+        # With no way out, the radio listens for networks often, so a saved one that turns
+        # up (a phone's hotspot) is joined within moments, with nothing touched.
+        if now - self.net_checked > 5:
+            self.net_checked = now
+            self.online = wifi.online()
+            if not self.online and now - self.net_scanned > 20:
+                self.net_scanned = now
+                wifi.rescan()

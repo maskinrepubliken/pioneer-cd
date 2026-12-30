@@ -87,6 +87,10 @@ def handler(app):
                 if self.path == "/api/wifi":        # slow, and nothing of the player's: without the lock
                     with app.lock:
                         app.do("touch", {}, time.monotonic())
+                    if body.get("auto"):            # the Wifi page was opened: look, and join a known network
+                        found, joined = wifi.auto()
+                        self.send(200, {"networks": found, "joined": joined})
+                        return
                     self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
                     return
                 if self.path == "/api/system":      # the box itself: update, restart

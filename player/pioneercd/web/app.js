@@ -78,6 +78,7 @@ function go(view) {
   if (view === "home") trail.length = 1;
   else if (at > 0) trail.length = at + 1;        // already on the trail: back to it
   else trail.push({ view });
+  if (view === "settings") settingsPart = "wifi";     // the settings open on Wifi: networks are what is wanted in a hurry
   arrive(from);
 }
 
@@ -121,8 +122,8 @@ const hasCover = (p) => !!p.cover && !missing.has(p.cover);
 const PICTURES = `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}`;
 const picture = (src) => PICTURES + src;
 
-function message(sentence, hint = "", extra = "", fel = false) {
-  return `<div class="message${fel ? " fel" : ""}"><p class="sentence">${esc(sentence)}</p>${hint ? `<p class="hint">${esc(hint)}</p>` : ""}${extra}</div>`;
+function message(sentence, hint = "", extra = "", fel = false, above = "") {
+  return `<div class="message${fel ? " fel" : ""}">${above}<p class="sentence">${esc(sentence)}</p>${hint ? `<p class="hint">${esc(hint)}</p>` : ""}${extra}</div>`;
 }
 
 const SOURCES = { radio: "Radio", library: "Bibliotek", cd: "CD", bluetooth: "Blåtand" };
@@ -355,8 +356,9 @@ function viewLibrary() {
 
 function viewBluetooth() {
   const b = state.bluetooth;
-  const html = b.device ? message(`${b.device} är ansluten`, "Spela något på telefonen.")
-    : message(`Synlig som ${b.name}`, "Anslut från telefonens Blåtandsinställningar.");
+  const sign = `<div class="sign">${art("bluetooth", true)}</div>`;
+  const html = b.device ? message(`${b.device} är ansluten`, "Spela något på telefonen.", "", false, sign)
+    : message(`Synlig som ${b.name}`, "Anslut från telefonens Blåtandsinställningar.", "", false, sign);
   return { key: JSON.stringify(b), html };
 }
 
@@ -390,6 +392,19 @@ function searchWifi() {
   wifi.searching = true;
   draw();
   loadWifi(true);
+}
+
+// Opening the Wifi part looks for networks at once and, if none is joined,
+// joins a known one in reach: a phone's hotspot is one touch away.
+async function autoWifi() {
+  wifi.searching = true;
+  draw();
+  try {
+    const r = await fetch("/api/wifi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto: true }) });
+    if (r.ok) { wifi.networks = (await r.json()).networks; wifi.error = false; }
+  } catch (e) { /* the network changed under the page: the list tells */ }
+  wifi.searching = false;
+  draw();
 }
 
 async function join(ssid, password, step) {
@@ -531,9 +546,9 @@ function viewSystem() {
 }
 
 function viewSettings() {
-  if (settingsPart === "wifi" && !wifi.networks && !wifi.error && !wifi.loading) {
-    wifi.loading = true;
-    loadWifi(false).then(() => { wifi.loading = false; searchWifi(); });   // what is known at once, then a fresh search
+  if (settingsPart === "wifi" && here().wifi !== true) {      // each time the settings are opened on Wifi
+    here().wifi = true;
+    loadWifi(false).then(autoWifi);     // what is known at once, then a fresh search, and a known network joined
   }
   const part = (id, name) => `<button class="knapp${settingsPart === id ? " on" : ""}" data-part="${id}">${name}</button>`;
   const html = `<div class="page">
@@ -734,7 +749,7 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key],[data-name],[data-playitem],[data-box]");
   if (!el || el.disabled) return;
   if (el.dataset.key != null) return press(el.dataset.key);
-  if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; if (settingsPart === "system") loadBox(false); return draw(); }
+  if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; here().wifi = false; if (settingsPart === "system") loadBox(false); return draw(); }
   if (el.dataset.box) {
     const what = el.dataset.box;
     if (what === "check") return loadBox(true);
