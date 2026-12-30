@@ -97,25 +97,32 @@ const letterOf = (name) => { const c = name.slice(0, 1).toUpperCase(); return /\
 const ART_OF = { cd: "cd", radio: "radio", bluetooth: "bluetooth", library: "albums" };
 function cover(src, name, source) {
   const under = name == null ? art(ART_OF[source] || "albums") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
-  return `<div class="cover">${under}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="lost(this)">` : ""}</div>`;
+  return `<div class="cover">${under}${src ? `<img src="${esc(picture(src))}" data-src="${esc(src)}" alt="" onerror="lost(this)">` : ""}</div>`;
 }
 
 // The pictures the player did not have: Spelas nu and the resting screen are
 // set without a cover then, not with a stand-in.
 const missing = new Set();
 function lost(img) {
-  missing.add(img.getAttribute("src").split("?")[0]);
+  missing.add(img.dataset.src.split("?")[0]);
   img.remove();
   drawn = restDrawn = "";
   draw();
 }
 const hasCover = (p) => !!p.cover && !missing.has(p.cover);
 
+// Pictures come through a door of their own, the port after the page's: a
+// browser asks one address for six things at a time, and a list's pictures
+// took all six while a touch, or the next list, waited behind them.
+const PICTURES = `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}`;
+const picture = (src) => PICTURES + src;
+
 function message(sentence, hint = "", extra = "", fel = false) {
   return `<div class="message${fel ? " fel" : ""}"><p class="sentence">${esc(sentence)}</p>${hint ? `<p class="hint">${esc(hint)}</p>` : ""}${extra}</div>`;
 }
 
 const SOURCES = { radio: "Radio", library: "Bibliotek", cd: "CD", bluetooth: "Blåtand" };
+let asked = 0;      // when something was last asked to play, until it does
 // What the big button does now: play, pause, or (the radio is live) stop.
 const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 
@@ -137,7 +144,7 @@ function rail() {
       ${atHome ? `<button class="round" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>` : ""}
     </div>
     <div class="group">
-      ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(p.cover)}?w=120" alt="" onerror="this.remove()">` : ""}</button>
+      ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(picture(p.cover))}?w=120" alt="" onerror="this.remove()">` : ""}</button>
              <button class="round${p.paused ? "" : " on"}" data-do="toggle" aria-label="${p.paused ? "Spela" : "Pausa"}">${icon(main, main !== "pause")}</button>`
       : `<span class="round off">${icon("vinyl")}</span><span class="round off">${icon("play", true)}</span>`}
       <button class="round" data-do="sleep" aria-label="Släck skärmen">${icon("power")}</button>
@@ -178,7 +185,12 @@ function viewHome() {
 
 function viewNow() {
   const p = state.playing, o = state.options;
-  if (!p) return { key: "nothing", html: message("Inget spelas", "Välj något på startsidan, eller lägg i en skiva.") };
+  if (!p) {
+    // Something was just asked for and is on its way: never "Inget spelas" then.
+    if (Date.now() - asked < 20000) return { key: "asked", html: message("Laddar") };
+    return { key: "nothing", html: message("Inget spelas", "Välj något på startsidan, eller lägg i en skiva.") };
+  }
+  asked = 0;
   const can = (what) => p.can.includes(what);
   const waiting = p.waiting ? (p.source === "cd" ? "läser" : "laddar") : "";
   const word = p.live ? (p.paused ? "stoppad" : "direkt") : (p.paused ? "pausad" : "");
@@ -274,6 +286,8 @@ function viewCd() {
   return { key: JSON.stringify(d), html };
 }
 
+const ROW = 64;     // a row of a long list, in pixels (style.css: .windowed .row)
+
 // One of the library's lists: fetched from the player when its step is first shown.
 function viewLibrary() {
   const page = here();
@@ -290,7 +304,7 @@ function viewLibrary() {
   // or all of an artist can also be played straight from here, from the start or shuffled.
   const playable = (r) => r.open && /^(album|playlist|artist)\//.test(r.open);
   const row = (r, i) => `
-    <div class="row" data-letter="${esc(letterOf(r.label))}">
+    <div class="row">
       <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title, via: via() }))}' data-then="now"`}>
         ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
         <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
@@ -301,23 +315,27 @@ function viewLibrary() {
     </div>`;
   const strip = letters.length ? `<div class="letters">${letters.map((l) => `<span>${esc(l)}</span>`).join("")}</div>` : "";
   return {
-    key: "list" + page.path, html: `<div class="page${letters.length ? " lettered" : ""}">${head}<div class="scroll"><div class="rows"></div></div>${strip}</div>`,
-    // A list can be two thousand rows, and putting them all on the page at once
-    // froze it for seconds, the home button too. They go on a piece at a time,
-    // with the page free to answer a touch in between; leaving the list ends it.
+    key: "list" + page.path, html: `<div class="page${letters.length ? " lettered" : ""}">${head}<div class="scroll"><div class="rows windowed"></div></div>${strip}</div>`,
+    // A list can be two thousand rows, each with a picture. All of them on the
+    // page froze it, and asking for all their pictures held up everything else
+    // the page asked the player for. So only the rows in sight are on the page,
+    // and a few on either side: the list is as tall as all of them, and what
+    // is on it changes as it is scrolled. Every row is ROW pixels high.
     after() {
       const rows = $(".rows"), scroll = $(".scroll");
-      let at = 0;
-      const more = () => {
-        if (!rows.isConnected) return;
-        const end = Math.min(page.rows.length, at + (at ? 150 : 40));
-        rows.insertAdjacentHTML("beforeend", page.rows.slice(at, end).map((r, k) => row(r, at + k)).join(""));
-        at = end;
-        if (page.scroll && scroll.scrollTop < page.scroll) scroll.scrollTop = page.scroll;     // back where the list was left
-        if (at < page.rows.length) (page.fill = more, setTimeout(more, 16));
-        else page.fill = null;
+      rows.style.height = `${page.rows.length * ROW}px`;
+      let from = -1;
+      const show = () => {
+        const first = Math.max(0, Math.floor(scroll.scrollTop / ROW) - 6);
+        if (first === from) return;
+        from = first;
+        const last = Math.min(page.rows.length, first + Math.ceil(scroll.clientHeight / ROW) + 12);
+        rows.style.paddingTop = `${first * ROW}px`;
+        rows.innerHTML = page.rows.slice(first, last).map((r, k) => row(r, first + k)).join("");
       };
-      more();
+      scroll.addEventListener("scroll", show, { passive: true });
+      scroll.scrollTop = page.scroll || 0;      // back where the list was left
+      show();
     },
   };
 }
@@ -703,6 +721,8 @@ document.addEventListener("click", (e) => {
   if ("search" in el.dataset) return searchWifi();
   if (el.dataset.playitem) {
     fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset, title: el.dataset.title, via: via() }) });
+    asked = Date.now();
+    setTimeout(draw, 20100);
     return go("now");
   }
   if ("name" in el.dataset) return type("Blåtandsnamn: så heter spelaren för telefoner", state.bluetooth.name, 1, (text) => { send("bluetooth_name", { name: text }); back(); });
@@ -719,6 +739,7 @@ document.addEventListener("click", (e) => {
   } else if (el.dataset.do) {
     if ("off" in el.dataset && turnedOff) return;       // it was held: turned off already
     send(el.dataset.do, JSON.parse(el.dataset.args || "{}"));
+    if (el.dataset.then === "now") { asked = Date.now(); setTimeout(draw, 20100); }
     if (el.dataset.then) go(el.dataset.then);
   } else if (el.dataset.open) {
     open(el.dataset.open, el.dataset.title);
@@ -777,9 +798,8 @@ function letterAt(e) {
   const top = spans[0].getBoundingClientRect().top, bottom = spans[spans.length - 1].getBoundingClientRect().bottom;
   const i = Math.max(0, Math.min(spans.length - 1, Math.floor(((e.clientY - top) / (bottom - top)) * spans.length)));
   const letter = spans[i].textContent;
-  let row = $(`.row[data-letter="${CSS.escape(letter)}"]`);
-  for (let i = 0; !row && here().fill && i < 50; i++) { here().fill(); row = $(`.row[data-letter="${CSS.escape(letter)}"]`); }
-  if (row) $(".scroll").scrollTop = row.offsetTop;
+  const at = here().rows.findIndex((r) => letterOf(r.label) === letter);
+  if (at >= 0) $(".scroll").scrollTop = at * ROW;
   let bubble = $(".bubble");
   if (!bubble) { bubble = document.createElement("div"); bubble.className = "bubble"; $(".page").append(bubble); }
   bubble.textContent = letter;

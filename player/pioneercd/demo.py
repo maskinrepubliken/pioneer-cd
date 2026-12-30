@@ -95,7 +95,9 @@ class Jellyfin:
         return [a for a in self._albums() if not artist or a["AlbumArtist"] == artist]
 
     recently_added = lambda self: self._albums()[::-1]
-    artists = lambda self: [{"Id": a, "Name": a} for a in sorted({a for _, a, _ in ALBUMS})]
+    # A long list, as a real library has: two thousand made-up names beside the real ones.
+    artists = lambda self: [{"Id": a, "Name": a} for a in sorted({a for _, a, _ in ALBUMS} | {
+        f"{chr(65 + i % 26)}{'aeiouy'[i % 6]}{'lmnrst'[i // 6 % 6]}{'aeo'[i // 36 % 3]} {i}" for i in range(2000)})]
     playlists = lambda self: [{"Id": "p1", "Name": "Söndagsmorgon"}, {"Id": "p2", "Name": "Verkstaden"}]
 
     def tracks(self, item):

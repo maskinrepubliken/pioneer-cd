@@ -70,7 +70,7 @@ def handler(app):
                 elif parts[0] == "cover" and len(parts) == 3:
                     found = app.cover(parts[1], parts[2], int(query.get("w", ["480"])[0]))
                     if found:
-                        self.send(200, found[0], found[1], cache="max-age=3600")
+                        self.send(200, found[0], found[1], cache="max-age=86400")
                     else:
                         self.send(404, {"error": "ingen bild"})
                 else:
@@ -139,7 +139,12 @@ def handler(app):
 
 
 def serve(app, host="127.0.0.1", port=8080):
-    server = ThreadingHTTPServer((host, port), handler(app))
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
+    """The page and its doings on port; the same again on the port after it, which
+    the page asks only for pictures (see app.js: they must not hold up the rest)."""
+    servers = []
+    for p in (port, port + 1):
+        server = ThreadingHTTPServer((host, p), handler(app))
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+    return servers
