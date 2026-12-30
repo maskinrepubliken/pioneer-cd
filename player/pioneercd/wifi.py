@@ -64,6 +64,19 @@ def online():
         s.close()
 
 
+def address():
+    """This machine's own address on the network it is on, or None with no network: it
+    changes when another network is joined."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("1.1.1.1", 53))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
 def rescan():
     """Has the radio listen anew, and does not wait for it. With no network, NetworkManager
     then joins a saved one it hears by itself: a phone's hotspot just turned on."""

@@ -170,7 +170,8 @@ class App:
         self.last_disc = None       # the id of the disc put in last
         self.state_dir = os.path.dirname(settings.path)
         jf = config.get("jellyfin", {})
-        self.jf = jellyfin.Jellyfin(jf["url"], jf["api_key"], jf.get("user", "")) if jf.get("api_key") else None
+        self.jf = (jellyfin.Jellyfin(jf["url"], jf["api_key"], jf.get("user", ""), jf.get("local_url", ""))
+                   if jf.get("api_key") else None)
         chans = config.get("radio", {}).get("channels")
         self.channels = chans or radio.CHANNELS
         start = config.get("radio", {}).get("start", radio.START)
@@ -261,6 +262,8 @@ class App:
             "cd": disc, "drive": self.disc if self.on("cd") else None,
             # The library can be had from the disk, or from the server when it answers.
             "library": self.disk.ready() or bool(self.jf and self.server), "server": self.server,
+            # Which of the server's addresses is in use: the near one, or the one that works from anywhere.
+            "server_at": {"host": self.jf.url.split("//")[-1].split(":")[0], "local": self.jf.local} if self.jf else None,
             "disk": self.disk_summary(now), "sync": self.sync_state(),
             "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
@@ -711,7 +714,15 @@ class App:
         """In the background: whether Jellyfin answers, asked every quarter of a minute. When
         it does again, the plays counted without it are sent."""
         def run():
+            on = object()           # the network we were last on, by our own address there
             while True:
+                # Another network (or the same one joined again): which of the server's
+                # addresses to use is asked anew. The near one, if it answers there.
+                now_on = wifi.address()
+                if self.jf and now_on != on:
+                    on = now_on
+                    if now_on:
+                        self.jf.choose()
                 was, self.server = self.server, bool(self.jf) and wifi.online() and self.jf.reachable()
                 if self.server and (not was or os.path.exists(self.waiting_plays)):
                     self.send_plays()

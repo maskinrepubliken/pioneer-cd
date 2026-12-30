@@ -450,7 +450,11 @@ function viewWifi() {
       <span class="value">${word.toUpperCase()}</span>${holes(n.signal)}
     </button>`;
   }).join("");
-  return `<div class="scroll"><div class="rows">${rows || `<div class="row"><span class="text">Inga nätverk hittades</span></div>`}</div>
+  // Under the networks: which of the server's addresses is in use on this one.
+  const at = state.server_at;
+  const server = !at ? "" : `<div class="row told"><span class="text"><div class="title">Servern</div></span>
+      <span class="value">${state.server ? (at.local ? `LOKAL ADRESS · ${esc(at.host)}` : `TAILSCALE · ${esc(at.host)}`) : state.online ? "SVARAR INTE" : "INGET INTERNET"}</span></div>`;
+  return `<div class="scroll"><div class="rows">${rows || `<div class="row"><span class="text">Inga nätverk hittades</span></div>`}${server}</div>
     <div class="under"><button class="knapp" data-search${wifi.searching ? " disabled" : ""}>${wifi.searching ? "Söker" : "Sök igen"}</button></div></div>`;
 }
 
@@ -613,7 +617,7 @@ function viewSettings() {
     <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}${part("system", "System")}</div>
     ${settingsPart === "wifi" ? viewWifi() : settingsPart === "system" ? viewSystem() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : settingsPart === "system" ? [box, Date.now() - box.sure < 4000, state.online, state.server, state.sync.plays, state.sync.discs] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
+  const key = settingsPart === "wifi" ? [wifi, state.server, state.online, state.server_at] : settingsPart === "system" ? [box, Date.now() - box.sure < 4000, state.online, state.server, state.sync.plays, state.sync.discs] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 

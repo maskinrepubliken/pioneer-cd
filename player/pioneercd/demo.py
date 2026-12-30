@@ -114,7 +114,9 @@ class Jellyfin:
     all_tracks = lambda self, told=None: [{**t, "MediaSources": [{"Container": "mp3", "Size": 1000}]}
                                           for a in self._albums() for t in self.tracks(a)]
     open = lambda self, track: io.BytesIO(bytes(1000))
-    reachable = lambda self: True
+    reachable = lambda self, url=None, timeout=4: True
+    url, local = "http://192.168.1.137:8096", True
+    choose = lambda self: self.url
     artist_tracks = lambda self, artist: [t for a in self.albums(artist) for t in self.tracks(a)]
     image = lambda self, item, width=480: picture(item)
     stream_url = lambda self, track: track["Id"]

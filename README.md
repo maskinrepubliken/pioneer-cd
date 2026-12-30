@@ -166,6 +166,15 @@ from anywhere, and over a phone's network a sync could cost gigabytes. It then
 
 A sync cut off by a restart or a power cut goes on by itself when the server next answers.
 
+### Which way to the server
+
+The server is reached at `url`, which here is its Tailscale address: it works from anywhere.
+On the server's own network that is slower than need be, as Tailscale encrypts everything once
+more. So each time the player comes onto a network (its own address there changes) it asks
+whether the server answers at an address on that network, and uses that one if so; if not,
+`url`. The near address is `local_url` in the config, or else the one Tailscale itself reaches
+the server by directly. Jellyfin must listen on it. Inställningar, Wifi shows which is in use.
+
 ## Sound
 
 `system/asound.conf` puts a volume control of the player's own, "Pioneer", in front of the

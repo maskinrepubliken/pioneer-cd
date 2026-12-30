@@ -273,3 +273,6 @@ i.hole.in { background: currentColor; }
 .setting.sync .bar { margin-top: 8px; height: 6px; }
 .setting.sync .bar > span { background: var(--ochre); }
 .setting .what .label { white-space: normal; }
+/* a row that only tells, and is not to be touched */
+.row.told { color: var(--ink-muted); padding: 0 20px; box-sizing: border-box; }
+.row.told:active { background: none; }
