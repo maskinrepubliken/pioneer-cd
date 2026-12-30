@@ -4,6 +4,7 @@
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 
+apt-get update
 apt-get install -y mpv fonts-ibm-plex cage chromium curl \
     bluez-alsa-utils bluez-tools python3-dbus python3-libdiscid cdparanoia ffmpeg
 
