@@ -110,3 +110,18 @@ def test_the_shortest_wait_is_twelve_seconds(tmp_path):
     assert app.settings["sleep_seconds"] == 36
     app.tick(40)
     assert app.asleep
+
+
+def test_a_function_off_stops_and_does_nothing(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 3}, 1)
+    app.do("show", {"source": "radio"}, 2)
+    assert app.state(2)["playing"] is None and not app.state(2)["shown"]["radio"]
+    try:
+        app.do("radio", {"index": 3}, 3)
+        assert False
+    except ValueError:
+        pass
+    app.do("show", {"source": "radio"}, 4)
+    app.do("radio", {"index": 3}, 5)
+    assert app.state(5)["playing"]["label"] == "P1"

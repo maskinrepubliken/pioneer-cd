@@ -194,7 +194,7 @@ class App:
         cap = self.settings["volume_cap"]
         album = self.cd_album
         disc = None
-        if self.disc == "audio":
+        if self.disc == "audio" and self.on("cd"):
             disc = {"error": self.cd_error, "reading": not album and not self.cd_error}
             if album:
                 playing = self.source() == "cd"
@@ -217,7 +217,7 @@ class App:
                       "channels": [{"name": ch["name"], "cover": f"/cover/radio/{i}" if "id" in ch else None,
                                     "now": self.radio_info.get(ch.get("id"), {}).get("now", ("", ""))[0]}
                                    for i, ch in enumerate(self.channels)]},
-            "cd": disc, "drive": self.disc,
+            "cd": disc, "drive": self.disc if self.on("cd") else None,
             "library": bool(self.jf),
             "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
@@ -287,6 +287,9 @@ class App:
         self.last_press = now
         if action.startswith("_") or not hasattr(self, "do_" + action):
             raise ValueError(f"okänd handling: {action}")
+        needs = {"radio": "radio", "cd": "cd", "eject": "cd", "save": "cd", "play": "library", "pairing": "bluetooth"}.get(action)
+        if needs and not self.on(needs):
+            raise ValueError(f"avstängd: {needs}")
         getattr(self, "do_" + action)(**args)
 
     def do_touch(self):
@@ -358,20 +361,27 @@ class App:
         elif source == "jellyfin":
             self.mpv.command("seek", seconds, "relative")
 
+    def on(self, source):
+        """Whether a function (cd, radio, bluetooth, library) is on: Inställningar, Funktioner."""
+        return bool(self.settings["show_" + source])
+
     def do_show(self, source):
-        """Turns a function on or off (Inställningar, Funktioner). Off, it is not on the home
-        page; Blåtand's radio is off too, so no phone can connect. A disc put in still plays."""
+        """Turns a function on or off. Off, it is not on the home page and does nothing:
+        what it played stops, a disc put in does not play, Blåtand's radio is off."""
         if source not in Settings.SOURCES:
             raise ValueError(source)
-        self.settings.set("show_" + source, 0 if self.settings["show_" + source] else 1)
+        self.settings.set("show_" + source, 0 if self.on(source) else 1)
         if source == "bluetooth":
             self.bt_power()
+        elif not self.on(source) and self.playing == {"library": "jellyfin"}.get(source, source):
+            self.mpv.stop()
+            self.playing = None
 
     def bt_power(self):
         """Blåtand's radio as the setting says: also at start, as the adapter remembers nothing."""
         if not self.bt:
             return
-        on = bool(self.settings["show_bluetooth"])
+        on = self.on("bluetooth")
         try:
             self.bt.power(on)
         except Exception as e:
@@ -460,6 +470,8 @@ class App:
     def library(self, kind, item=None):
         """Rows for the screen from Jellyfin. A list of tracks is kept, by the name it
         is returned with, for do_play. Called without the lock: it waits for the network."""
+        if not self.on("library"):
+            raise ValueError("avstängd: library")
         jf = self.jf
         thumb = lambda i: f"/cover/library/{i}?w=120"
         if kind in ("albums", "added", "artist"):
@@ -867,7 +879,9 @@ class App:
         if self.disc_out:
             self.disc_taken_out()
         if self.disc_put_in:
-            self.disc_in(now)
+            if self.on("cd"):
+                self.disc_in(now)
+            self.disc_put_in = None
         after = self.settings["sleep_seconds"]
         if after and not self.asleep and not self.resting and now - self.last_press > after:
             self.rest() if self.sounding() else self.go_to_sleep()
@@ -875,7 +889,7 @@ class App:
             self.silent_since = None if self.sounding() else (self.silent_since or now)
             if self.silent_since and now - self.silent_since > REST_GRACE:
                 self.go_to_sleep()
-        if self.radio_fetched is None or now - self.radio_fetched > 60:
+        if self.on("radio") and (self.radio_fetched is None or now - self.radio_fetched > 60):
             self.radio_fetched = now
             self.fetch_radio()
         self.count_play()
