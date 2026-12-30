@@ -170,6 +170,7 @@ class App:
         self.asleep = False
         self.resting = False        # nothing touched for a while, but it plays: the dim screen with the cover
         self.silent_since = None    # resting, since when nothing has played
+        self.bt_power()
         self.ripper = rip.Ripper(self.state_dir, config.get("upload"), self.jf,
                                  playing=lambda: self.playing == "cd" and not self.mpv.props.get("idle-active")
                                  and not self.mpv.props.get("pause"),
@@ -358,19 +359,25 @@ class App:
             self.mpv.command("seek", seconds, "relative")
 
     def do_show(self, source):
-        """Shows a source on the home page, or leaves it out. It is only the page: a disc put in still plays."""
+        """Turns a function on or off (Inställningar, Funktioner). Off, it is not on the home
+        page; Blåtand's radio is off too, so no phone can connect. A disc put in still plays."""
         if source not in Settings.SOURCES:
             raise ValueError(source)
         self.settings.set("show_" + source, 0 if self.settings["show_" + source] else 1)
+        if source == "bluetooth":
+            self.bt_power()
 
-    def do_bluetooth_name(self, name):
-        """The name phones see this player as."""
-        name = " ".join(str(name).split())[:32]
-        if not name:
-            raise ValueError("empty name")
-        self.settings.set("bluetooth_name", name)
-        if self.bt:
-            self.bt.rename(name)
+    def bt_power(self):
+        """Blåtand's radio as the setting says: also at start, as the adapter remembers nothing."""
+        if not self.bt:
+            return
+        on = bool(self.settings["show_bluetooth"])
+        try:
+            self.bt.power(on)
+        except Exception as e:
+            print("bluetooth:", repr(e), flush=True)
+        if not on:
+            self.bt_shown, self.pairing_until, self.bt_was_playing = False, 0, False
 
     def do_theme(self):
         """The page's colours and typefaces: the next of paper, ink and Philips."""
@@ -447,7 +454,7 @@ class App:
 
     def do_pairing(self, on=True):
         """The Blåtand screen is open (asked again every half minute while it is), or was left."""
-        self.pairing_until = self.now + PAIRING_SECONDS if on else 0
+        self.pairing_until = self.now + PAIRING_SECONDS if on and self.settings["show_bluetooth"] else 0
 
     # ------------------------------------------------------------ the library
     def library(self, kind, item=None):
@@ -791,7 +798,7 @@ class App:
             self.bt_control("Pause")
 
     def poll_bt(self, now):
-        if not self.bt:
+        if not self.bt or not self.settings["show_bluetooth"]:
             return
         # Visible only while the Blåtand screen is open, and the screen awake.
         show = now < self.pairing_until and not self.asleep

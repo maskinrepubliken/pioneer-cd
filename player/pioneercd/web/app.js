@@ -295,7 +295,7 @@ function viewBluetooth() {
 // Inställningar, in two parts. Wifi, first: the networks in reach, and joining
 // one (its password typed on the page's keys, below). Konfiguration: the volume
 // out to the amplifier, the screen's light, when it goes dark, which way up
-// the picture is, and what the home page shows. A touch on − or + is one
+// the picture is, and which functions are on. A touch on − or + is one
 // step; held, it keeps going.
 let settingsPart = "wifi";
 const wifi = { networks: null, error: false, joining: "", failed: "" };
@@ -399,7 +399,7 @@ function viewConfig() {
       <button class="knapp" data-name>Ändra</button>
     </div>
     <div class="card setting shown">
-      <div class="what"><span class="name">På hemskärmen</span><span class="label">Visas eller göms</span></div>
+      <div class="what"><span class="name">Funktioner</span><span class="label">På eller av</span></div>
       <div class="choices">${Object.entries(names).map(([id, name]) =>
         `<button class="knapp${state.shown[id] ? " on" : ""}" data-do="show" data-args='{"source":"${id}"}'><i class="hole${state.shown[id] ? " in" : ""}"></i>${name}</button>`).join("")}</div>
     </div>
