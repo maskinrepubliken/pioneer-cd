@@ -23,6 +23,7 @@ USER_AGENT = "PioneerCD/1.0 ( https://github.com/maskinrepubliken/pioneer-cd )"
 
 DEVICE = "/dev/sr0"
 CDROM_DRIVE_STATUS, CDROM_DISC_STATUS = 0x5326, 0x5327
+CDROMEJECT, CDROM_LOCKDOOR = 0x5309, 0x5329
 CDS_NO_DISC, CDS_TRAY_OPEN, CDS_DISC_OK = 1, 2, 4
 CDS_AUDIO, CDS_MIXED = 100, 105
 
@@ -41,6 +42,16 @@ def disc(device=DEVICE):
         return "audio" if fcntl.ioctl(fd, CDROM_DISC_STATUS, 0) in (CDS_AUDIO, CDS_MIXED) else "data"
     except OSError:
         return None
+    finally:
+        os.close(fd)
+
+
+def eject(device=DEVICE):
+    """Opens the tray, or pushes the disc out. Nothing may be reading the disc."""
+    fd = os.open(device, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        fcntl.ioctl(fd, CDROM_LOCKDOOR, 0)      # a disc that was played is locked in
+        fcntl.ioctl(fd, CDROMEJECT, 0)
     finally:
         os.close(fd)
 

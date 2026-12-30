@@ -132,7 +132,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .rows { border-top: 1px solid var(--line); }
 .row { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid var(--line); }
-.row:active { background: var(--paper-hover); }
+button.row:active, .row .main:active { background: var(--paper-hover); }
+/* A row with buttons of its own at its end: the rest of it is one button. */
+div.row { padding: 0 14px 0 0; gap: 10px; }
+.row .main { flex: 1; min-width: 0; align-self: stretch; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 20px; }
+.row .round { width: 52px; height: 52px; font-size: 23px; }
 .row .num { flex: none; width: 28px; text-align: right; font: 400 16px/1 var(--font-mono); color: var(--ink-faint); }
 .row .hole { flex: none; width: 14px; height: 14px; margin: 0 4px 0 10px; border-radius: 50%; background: var(--ochre); border: 1px solid var(--ink); }
 .row .text { flex: 1; min-width: 0; }
@@ -144,9 +148,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .row .cover { width: 48px; height: 48px; border-radius: 10px; }
 
 /* the letters down the side of a long list, to jump by */
-.letters { position: absolute; right: 0; top: 84px; bottom: 0; width: 46px; display: flex; flex-direction: column;
-  justify-content: space-around; align-items: center; font: 400 13px/1 var(--font-mono); color: var(--ink-muted);
-  touch-action: none; }
+.letters { position: absolute; right: 0; top: 0; bottom: 0; width: 46px; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; font: 400 13px/1 var(--font-mono); color: var(--ink-muted); touch-action: none; }
+.letters span { flex: 0 1 22px; min-height: 0; display: flex; align-items: center; }
 .page.lettered .scroll { margin-right: 46px; }
 .bubble { position: absolute; right: 62px; top: 50%; width: 96px; height: 96px; margin-top: -48px; border-radius: var(--radius-card);
   background: var(--surface-ink); color: var(--on-dark); font: 900 52px/1 var(--font-display);
@@ -161,6 +165,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* ---- Inställningar: its two parts as capsules in the heading; a card a
    setting, its name, less and more around its value ---- */
 .head .knapp { height: 52px; padding: 0 20px; }
+.head .round { width: 52px; height: 52px; font-size: 24px; }
 .settings { display: flex; flex-direction: column; gap: 10px; padding: 2px 20px 16px; }
 .setting { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 18px; border-radius: var(--radius-m); }
 .setting:active { background: var(--paper-raised); }

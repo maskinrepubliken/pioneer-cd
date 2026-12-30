@@ -35,6 +35,7 @@ const PATHS = {
   gear: '<path d="M18.5 13.1L20.0 14.5L18.1 17.7L16.2 17.1L14.3 18.2L13.9 20.2L10.1 20.2L9.7 18.2L7.8 17.1L5.9 17.7L4.0 14.5L5.5 13.1L5.5 10.9L4.0 9.5L5.9 6.3L7.8 6.9L9.7 5.8L10.1 3.8L13.9 3.8L14.3 5.8L16.2 6.9L18.1 6.3L20.0 9.5L18.5 10.9z"/><circle cx="12" cy="12" r="2.5"/>',
   left: '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
   right: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  eject: '<path d="M6 14l6-8 6 8z"/><path d="M6 18.500h12"/>',
   shift: '<path d="M12 4l7 8h-4v7H9v-7H5z"/>',
   erase: '<path d="M8 6h12v12H8l-5-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
@@ -144,14 +145,15 @@ function viewHome() {
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const tiles = [
-    shown.cd && tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan") : "Ingen skiva", !d, playing("cd")),
+    shown.cd && tile('data-go="cd"', "CD", "disc", d ? (playing("cd") ? "Spelar" : d.title || "Läser skivan")
+      : state.drive === "open" ? "Luckan öppen" : state.drive ? "Ingen skiva" : "Ingen läsare", !state.drive, playing("cd")),
     shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
     shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
     ...(shown.library ? WAYS.map(([path, name, symbol, label]) => tile(`data-open="${path}" data-title="${esc(name)}"`, name, symbol, state.library ? label : "Inte inställt", !state.library)) : []),
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
-  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, b, state.library, shown]), html };
+  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
 }
 
 function viewNow() {
@@ -223,8 +225,13 @@ function viewRadio() {
 
 function viewCd() {
   const d = state.cd;
-  if (!d) return { key: "none", html: message("Ingen skiva", "Lägg i en skiva, så börjar den spela.") };
-  if (d.error) return { key: "error", html: message("Skivan gick inte att läsa", "Fel: ta ut den och prova igen.", "", true) };
+  if (!d) {
+    const open = `<button class="knapp" data-do="eject">${icon("eject")}Öppna luckan</button>`;
+    if (state.drive === "open") return { key: "open", html: message("Luckan är öppen", "Lägg i en skiva och stäng luckan, så börjar den spela.") };
+    if (state.drive === "data") return { key: "data", html: message("Skivan har ingen musik", "", open) };
+    return { key: "none", html: message("Ingen skiva", "Lägg i en skiva, så börjar den spela.", open) };
+  }
+  if (d.error) return { key: "error", html: message("Skivan gick inte att läsa", "Fel: ta ut den och prova igen.", `<button class="knapp" data-do="eject">${icon("eject")}Mata ut</button>`, true) };
   if (d.reading) return { key: "reading", html: message("Läser skivan", "Hämtar spårnamnen.") };
   const saving = d.saving;
   const save = saving === "sparad" ? `<button class="knapp" disabled>Sparad</button>`
@@ -233,7 +240,8 @@ function viewCd() {
         : `<button class="knapp primar" data-do="save">Spara skivan</button>`;
   const html = `<div class="page">
     <div class="head">${cover(d.cover + "?w=120")}
-      <div class="titles"><h2>${esc(d.title)}</h2><div class="sub">${esc([d.artist, d.year].filter(Boolean).join(" · "))}</div></div>${save}</div>
+      <div class="titles"><h2>${esc(d.title)}</h2><div class="sub">${esc([d.artist, d.year].filter(Boolean).join(" · "))}</div></div>${save}
+      <button class="round" data-do="eject" aria-label="Mata ut skivan">${icon("eject")}</button></div>
     <div class="scroll"><div class="rows">${d.tracks.map((t, i) => `
       <button class="row${i === d.track ? " on" : ""}" data-do="cd" data-args='{"index":${i}}' data-then="now">
         ${i === d.track ? `<span class="hole"></span>` : `<span class="num">${t.number}</span>`}
@@ -256,12 +264,19 @@ function viewLibrary() {
   // A long list in order of name gets its letters down the side, to jump by.
   const letters = page.rows.length > 30 && page.sorted
     ? [...new Set(page.rows.map((r) => letterOf(r.label)))] : [];
+  // A row opens what it names (or plays it, if it is a song). An album or a
+  // playlist can also be played straight from here, from its start or shuffled.
+  const playable = (r) => r.open && /^(album|playlist)\//.test(r.open);
   const rows = page.rows.map((r, i) => `
-    <button class="row" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i }))}' data-then="now"`} data-letter="${esc(letterOf(r.label))}">
-      ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
-      <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
-      ${r.value ? `<span class="value">${esc(r.value)}</span>` : ""}${r.open ? `<span class="more">${icon("back")}</span>` : ""}
-    </button>`).join("");
+    <div class="row" data-letter="${esc(letterOf(r.label))}">
+      <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i }))}' data-then="now"`}>
+        ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
+        <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
+        ${r.value ? `<span class="value">${esc(r.value)}</span>` : ""}${r.open && !playable(r) ? `<span class="more">${icon("back")}</span>` : ""}
+      </button>
+      ${playable(r) ? `<button class="round" data-playitem="${esc(r.open)}" aria-label="Spela">${icon("play", true)}</button>
+        <button class="round" data-playitem="${esc(r.open)}" data-shuffle aria-label="Blanda">${icon("shuffle")}</button>` : ""}
+    </div>`).join("");
   const strip = letters.length ? `<div class="letters">${letters.map((l) => `<span>${esc(l)}</span>`).join("")}</div>` : "";
   return {
     key: "list" + page.path, html: `<div class="page${letters.length ? " lettered" : ""}">${head}<div class="scroll"><div class="rows">${rows}</div></div>${strip}</div>`,
@@ -524,11 +539,15 @@ document.addEventListener("pointerdown", (e) => {
 for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(held));
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key],[data-name]");
+  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key],[data-name],[data-playitem]");
   if (!el || el.disabled) return;
   if (el.dataset.key != null) return press(el.dataset.key);
   if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; return draw(); }
   if ("search" in el.dataset) return searchWifi();
+  if (el.dataset.playitem) {
+    fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset }) });
+    return go("now");
+  }
   if ("name" in el.dataset) return type("Blåtandsnamn: så heter spelaren för telefoner", state.bluetooth.name, 1, (text) => { send("bluetooth_name", { name: text }); back(); });
   if (el.dataset.join != null) {
     const ssid = el.dataset.join;
@@ -587,10 +606,9 @@ document.addEventListener("pointercancel", () => { seeking = null; });
 
 // The letters down the side of a long list: a finger on one, or drawn along them, jumps there.
 function letterAt(e) {
-  const strip = $(".letters");
-  const spans = [...strip.children];
-  const box = strip.getBoundingClientRect();
-  const i = Math.max(0, Math.min(spans.length - 1, Math.floor(((e.clientY - box.top) / box.height) * spans.length)));
+  const spans = [...$(".letters").children];
+  const top = spans[0].getBoundingClientRect().top, bottom = spans[spans.length - 1].getBoundingClientRect().bottom;
+  const i = Math.max(0, Math.min(spans.length - 1, Math.floor(((e.clientY - top) / (bottom - top)) * spans.length)));
   const letter = spans[i].textContent;
   const row = $(`.row[data-letter="${CSS.escape(letter)}"]`);
   if (row) $(".scroll").scrollTop = row.offsetTop;
@@ -617,7 +635,7 @@ events.onmessage = (e) => {
   const next = JSON.parse(e.data);
   const turn = state && next.show !== state.show;   // a disc was put in, or a phone began to play
   state = next;
-  if (!state.cd && trail.some((step) => step.view === "cd")) {     // the disc was taken out
+  if (!state.drive && trail.some((step) => step.view === "cd")) {     // the drive was unplugged
     const from = here();
     trail.length = trail.findIndex((step) => step.view === "cd");
     arrive(from);

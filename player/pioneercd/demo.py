@@ -75,7 +75,7 @@ def picture(name):
     return svg.encode(), "image/svg+xml"
 
 
-ALBUMS = [("Abbey Road", "The Beatles", 1969), ("Blue", "Joni Mitchell", 1971), ("Bicycle Beat", "Bicycle Beat", 2009),
+ALBUMS = [(f"{n} Songs", "Various", 2000 + n) for n in (4, 99)] + [(f"{c}{c.lower()} album", "Testartist", 1990) for c in "CEFIJKNOQSTUWXYZÅÖ"] + [("Abbey Road", "The Beatles", 1969), ("Blue", "Joni Mitchell", 1971), ("Bicycle Beat", "Bicycle Beat", 2009),
           ("Dummy", "Portishead", 1994), ("Grace", "Jeff Buckley", 1994), ("Hejira", "Joni Mitchell", 1976),
           ("Led Zeppelin IV", "Led Zeppelin", 1971), ("Moon Safari", "Air", 1998), ("Pink Moon", "Nick Drake", 1972),
           ("Rumours", "Fleetwood Mac", 1977), ("Vespertine", "Björk", 2001), ("Äppelknyckarjazz", "Movits!", 2008)]
@@ -88,7 +88,8 @@ class Jellyfin:
     auth = ""
 
     def _albums(self):
-        return [{"Id": f"a{i}", "Name": n, "AlbumArtist": a, "ProductionYear": y} for i, (n, a, y) in enumerate(ALBUMS)]
+        return [{"Id": f"a{i}", "Name": n, "AlbumArtist": a, "ProductionYear": y}
+                for i, (n, a, y) in enumerate(sorted(ALBUMS, key=lambda x: x[0].lower()))]
 
     def albums(self, artist=None):
         return [a for a in self._albums() if not artist or a["AlbumArtist"] == artist]

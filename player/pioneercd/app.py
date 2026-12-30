@@ -208,7 +208,7 @@ class App:
                       "channels": [{"name": ch["name"], "cover": f"/cover/radio/{i}" if "id" in ch else None,
                                     "now": self.radio_info.get(ch.get("id"), {}).get("now", ("", ""))[0]}
                                    for i, ch in enumerate(self.channels)]},
-            "cd": disc,
+            "cd": disc, "drive": self.disc,
             "library": bool(self.jf),
             "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
@@ -383,6 +383,34 @@ class App:
         tracks = self.lists.get(list)
         if tracks:
             self.play_tracks(tracks, int(index) % len(tracks))
+
+    def do_eject(self):
+        """Opens the tray. The disc stops first, and the drive is let go of, or it will not open."""
+        if self.playing == "cd":
+            self.mpv.stop()
+            self.playing = None
+
+        def run():
+            time.sleep(0.7)
+            try:
+                cd.eject()
+            except OSError as e:
+                print("cd eject:", repr(e), flush=True)
+        threading.Thread(target=run, daemon=True).start()
+
+    def play_item(self, kind, item, shuffle=False):
+        """An album or a playlist from its start, or shuffled, without opening it first.
+        Called without the lock: it asks Jellyfin for the tracks."""
+        page = self.library(kind, item)
+        with self.lock:
+            tracks = list(self.lists[page["play"]])
+            if not tracks:
+                return
+            if shuffle:
+                random.shuffle(tracks)
+            self.play_tracks(tracks, 0)
+            if shuffle:
+                self.shuffled, self.unshuffled = True, list(self.lists[page["play"]])
 
     def do_like(self):
         self.forget() if self.liked() else self.like()

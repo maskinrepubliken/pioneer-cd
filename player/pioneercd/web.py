@@ -86,6 +86,15 @@ def handler(app):
                         app.do("touch", {}, time.monotonic())
                     self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
                     return
+                if self.path == "/api/play":        # an album or a playlist, straight from a list
+                    kind, _, item = str(body["path"]).partition("/")
+                    if kind not in ("album", "playlist") or not item:
+                        raise ValueError(kind)
+                    with app.lock:
+                        app.do("touch", {}, time.monotonic())
+                    app.play_item(kind, item, bool(body.get("shuffle")))
+                    self.send(200, {})
+                    return
                 action = body.pop("action")
                 if self.path != "/api/do":
                     raise ValueError(self.path)
