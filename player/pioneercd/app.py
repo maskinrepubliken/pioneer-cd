@@ -3,7 +3,8 @@
 The screen is a web page (web/, served by web.py) that shows state() and
 sends what is touched to do(). One source plays at a time: the radio, the
 library (Jellyfin) and the CD through mpv, a phone over Bluetooth through
-BlueALSA. After a while without a touch the screen goes dark, and the first
+BlueALSA. After a while without a touch the screen goes dark, or, while
+something plays, rests: dim, with the cover and the player's name. The first
 touch only lights it again.
 """
 import collections
@@ -24,6 +25,8 @@ FADE_SECONDS = 30                         # the timer's last half minute fades o
 FADE_DB = 40
 EMPTY_SECONDS = 3                         # how long the tray is shut empty to count as the disc taken out
 WAIT_SECONDS = 0.6                        # silent this long while playing, and the screen says Läser or Laddar
+REST_PERCENT = 40                         # the screen's light while it rests, of what it is set to
+REST_GRACE = 30                           # resting, and nothing has played for this long: the screen goes dark
 PAIRING_SECONDS = 90                      # how long Blåtand stays visible after the screen last asked for it
 
 
@@ -162,6 +165,8 @@ class App:
             pass
         self.last_press = time.monotonic()
         self.asleep = False
+        self.resting = False        # nothing touched for a while, but it plays: the dim screen with the cover
+        self.silent_since = None    # resting, since when nothing has played
         self.ripper = rip.Ripper(self.state_dir, config.get("upload"), self.jf,
                                  playing=lambda: self.playing == "cd" and not self.mpv.props.get("idle-active")
                                  and not self.mpv.props.get("pause"),
@@ -196,7 +201,7 @@ class App:
                                     for t in album["tracks"]])
         st = self.bt.state if self.bt else {}
         return {
-            "asleep": self.asleep, "show": self.show, "theme": self.settings["theme"],
+            "asleep": self.asleep, "resting": self.resting, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
             "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
             "sleep_minutes": self.settings["sleep_minutes"],
@@ -270,9 +275,9 @@ class App:
     # ------------------------------------------------------------ what a touch does
     def do(self, action, args, now):
         """One touch on the screen: {"action": "radio", "index": 3} and the like.
-        Asleep, any touch only lights the screen."""
+        Asleep or resting, any touch only lights the screen."""
         self.now = now
-        if self.asleep:
+        if self.asleep or self.resting:
             self.wake(now)
             return
         self.last_press = now
@@ -813,16 +818,28 @@ class App:
             self.volume.apply()
 
     # ------------------------------------------------------------ the screen's light, the clock
+    def sounding(self):
+        """Whether something plays now: not paused, not stopped."""
+        p = self.mpv.props
+        return self.bt_playing() or (not p.get("idle-active") and not p.get("pause"))
+
     def go_to_sleep(self):
-        self.asleep = True
+        self.asleep, self.resting = True, False
         if self.screen:
             self.screen.light(0)
 
+    def rest(self):
+        """Nothing was touched for a while, but it plays: the screen stays on, dim,
+        with only the cover and the player's name."""
+        self.resting, self.silent_since = True, None
+        if self.screen:
+            self.screen.light(max(1, self.settings["brightness"] * REST_PERCENT // 100))
+
     def wake(self, now):
         self.last_press = now
-        if self.asleep and self.screen:
+        if (self.asleep or self.resting) and self.screen:
             self.screen.light(self.settings["brightness"])
-        self.asleep = False
+        self.asleep = self.resting = False
 
     def tick(self, now):
         self.now = now
@@ -836,8 +853,12 @@ class App:
         if self.disc_put_in:
             self.disc_in(now)
         minutes = self.settings["sleep_minutes"]
-        if minutes and not self.asleep and now - self.last_press > minutes * 60:
-            self.go_to_sleep()
+        if minutes and not self.asleep and not self.resting and now - self.last_press > minutes * 60:
+            self.rest() if self.sounding() else self.go_to_sleep()
+        if self.resting:        # what played has ended, or was paused from a phone: dark after a while
+            self.silent_since = None if self.sounding() else (self.silent_since or now)
+            if self.silent_since and now - self.silent_since > REST_GRACE:
+                self.go_to_sleep()
         if self.radio_fetched is None or now - self.radio_fetched > 60:
             self.radio_fetched = now
             self.fetch_radio()

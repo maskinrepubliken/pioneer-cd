@@ -86,3 +86,16 @@ def test_brightness_is_kept_and_never_off(tmp_path):
         app.do("brightness", {"delta": -10}, 1)
     assert app.settings["brightness"] == 10
     assert Settings(str(tmp_path / "settings.json"))["brightness"] == 10
+
+
+def test_the_screen_rests_while_it_plays_and_sleeps_when_it_does_not(tmp_path):
+    app = player(tmp_path)
+    app.last_press = 0
+    app.do("radio", {"index": 3}, 0)
+    app.tick(601)
+    assert app.resting and not app.asleep           # ten minutes without a touch, and the radio plays
+    app.do("toggle", {}, 602)                       # the first touch only wakes
+    assert not app.resting and not app.state(602)["playing"]["paused"]
+    app.do("toggle", {}, 603)                       # stopped
+    app.tick(1300)
+    assert app.asleep and not app.resting

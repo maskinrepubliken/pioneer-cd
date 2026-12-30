@@ -481,6 +481,22 @@ function press(k) {
 
 const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry };
 
+// Resting: nothing was touched for a while, but it plays. On black, the cover,
+// the player's name in the capitals of a radio dial, and under it the dial's
+// line, its needle where the track is.
+let restDrawn = "";
+function drawRest(p) {
+  const rest = $("#rest");
+  rest.hidden = !state.resting || !p;
+  if (rest.hidden) { restDrawn = ""; return; }
+  const key = JSON.stringify([p.cover, state.bluetooth.name]);
+  if (key !== restDrawn) {
+    restDrawn = key;
+    rest.innerHTML = `${cover(p.cover)}<div class="dial"><span>${esc(state.bluetooth.name)}</span><div class="scale"><i></i></div></div>`;
+  }
+  $(".scale i", rest).style.left = `${p.duration ? Math.min(100, (100 * p.position) / p.duration) : 50}%`;
+}
+
 let railDrawn = "";
 function draw() {
   if (!state) return;
@@ -488,6 +504,7 @@ function draw() {
   document.body.classList.toggle("flipped", state.flipped);
   $("#sleep").hidden = !state.asleep;
   const p = state.playing;
+  drawRest(p);
   const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live]]);
   if (railKey !== railDrawn) {
     railDrawn = railKey;
@@ -620,8 +637,8 @@ document.addEventListener("pointerdown", (e) => { if (e.target.closest(".letters
 document.addEventListener("pointermove", (e) => { if (e.buttons && e.target.closest(".letters")) letterAt(e); });
 document.addEventListener("pointerup", () => $(".bubble")?.remove());
 
-// Asleep, the first touch only lights the screen. Awake, any touch keeps it lit.
-$("#sleep").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); send("touch"); });
+// Asleep or resting, the first touch only lights the screen. Awake, any touch keeps it lit.
+for (const id of ["#sleep", "#rest"]) $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); send("touch"); });
 let touched = 0;
 document.addEventListener("pointerdown", () => {
   if (Date.now() - touched > 5000) { touched = Date.now(); send("touch"); }
