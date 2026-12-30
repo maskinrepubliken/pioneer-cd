@@ -14,18 +14,18 @@
     .gp{stroke:#9334e6;stroke-width:5;fill:none}
     .lg{font-size:15px;fill:#333}
   </style>
-  <text x="500" y="44" class="t" style="font-size:28px">Pioneer CD: what connects to what</text>
+  <text x="500" y="44" class="t" style="font-size:28px">Pioneer Pickup: what connects to what</text>
 
   <rect x="370" y="230" width="260" height="130" rx="16" fill="#e3f2fd" stroke="#1a73e8" stroke-width="3"/>
   <text x="500" y="280" class="t" style="font-size:24px">Raspberry Pi 4</text>
   <text x="500" y="308" class="s">built-in Wi-Fi and Bluetooth</text>
-  <text x="500" y="330" class="s">4 USB ports · 40-pin GPIO</text>
+  <text x="500" y="330" class="s">headphone jack · DSI · USB</text>
 
   <rect x="370" y="80" width="260" height="90" rx="14" class="box"/>
-  <text x="500" y="118" class="t">Mini TFT FeatherWing</text>
-  <text x="500" y="144" class="s">screen, joystick, A/B buttons</text>
+  <text x="500" y="118" class="t">Touch Display, 7"</text>
+  <text x="500" y="144" class="s">800×480, the official one</text>
   <path d="M500 172V228" class="gp"/>
-  <text x="512" y="204" class="lg" style="fill:#9334e6">GPIO: SPI + I2C (8 wires)</text>
+  <text x="512" y="204" class="lg" style="fill:#9334e6">DSI ribbon, and 5 V + ground</text>
 
   <rect x="60" y="250" width="220" height="90" rx="14" class="box"/>
   <text x="170" y="288" class="t">CD/DVD drive</text>
@@ -33,23 +33,11 @@
   <path d="M284 295H366" class="dat" marker-end="url(#b)"/>
   <text x="325" y="283" class="lg" style="fill:#1a73e8;text-anchor:middle">USB</text>
 
-  <rect x="720" y="250" width="220" height="90" rx="14" class="box"/>
-  <text x="830" y="288" class="t">USB sound card</text>
-  <text x="830" y="314" class="s">C-Media, 3.5 mm out</text>
-  <path d="M634 295H716" class="dat" marker-end="url(#b)"/>
-  <text x="675" y="283" class="lg" style="fill:#1a73e8;text-anchor:middle">USB</text>
-
-  <rect x="720" y="420" width="220" height="90" rx="14" class="box"/>
-  <text x="830" y="458" class="t">Lepai LP-2020A+</text>
-  <text x="830" y="484" class="s">amplifier</text>
-  <path d="M830 340V416" class="snd" marker-end="url(#g)"/>
-  <text x="818" y="384" class="lg" style="fill:#188038;text-anchor:end">audio cable to line in</text>
-
-  <rect x="380" y="420" width="220" height="90" rx="14" class="box"/>
-  <text x="490" y="458" class="t">Two speakers</text>
-  <text x="490" y="484" class="s">passive, left and right</text>
-  <path d="M718 465H604" class="snd" marker-end="url(#g)"/>
-  <text x="661" y="453" class="lg" style="fill:#188038;text-anchor:middle">speaker wire</text>
+  <rect x="700" y="250" width="250" height="90" rx="14" class="box"/>
+  <text x="825" y="288" class="t">An old radio</text>
+  <text x="825" y="314" class="s">its pick-up (PU) input, mono</text>
+  <path d="M634 295H696" class="snd" marker-end="url(#g)"/>
+  <text x="666" y="283" class="lg" style="fill:#188038;text-anchor:middle">audio</text>
 
   <rect x="60" y="420" width="220" height="90" rx="14" class="box" style="stroke-dasharray:8 6"/>
   <text x="170" y="458" class="t">Phone</text>
@@ -58,5 +46,5 @@
   <text x="262" y="392" class="lg" style="fill:#1a73e8">wireless</text>
 
   <rect x="60" y="550" width="880" height="50" rx="10" fill="#f1f3f4"/>
-  <text x="500" y="581" class="s" style="font-size:16px;fill:#111">Power for the Pi, the drive and the amplifier comes from one 12 V adapter: see power.svg</text>
+  <text x="500" y="581" class="s" style="font-size:16px;fill:#111">Power for the Pi (and through it the display) and the drive comes from one 12 V adapter: see power.svg</text>
 </svg>

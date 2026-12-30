@@ -16,20 +16,13 @@
 
   <rect x="20" y="16" width="960" height="48" rx="10" fill="#fdecea" stroke="#d93025" stroke-width="2"/>
   <text x="500" y="47" class="t" fill="#b3261e" style="fill:#b3261e">Unplug the power adapter before changing any wiring</text>
-  <text x="500" y="104" class="t" style="font-size:28px">Power: one 12 V adapter for everything</text>
+  <text x="500" y="104" class="t" style="font-size:28px">Power: one 12 V adapter</text>
 
-  <!-- adapter, Y cable, amplifier -->
-  <rect x="350" y="130" width="300" height="86" rx="14" class="box"/>
-  <text x="500" y="166" class="t">Power adapter</text>
-  <text x="500" y="193" class="s">12 V · 3.33 A (40 W)</text>
-  <path d="M500 216V262" class="arr" marker-end="url(#a)"/>
-  <rect x="400" y="266" width="200" height="56" rx="14" class="box"/>
-  <text x="500" y="301" class="t" style="font-size:20px">DC Y-cable</text>
-  <path d="M600 294H714" class="arr" marker-end="url(#a)"/>
-  <rect x="718" y="250" width="252" height="88" rx="14" class="box"/>
-  <text x="844" y="286" class="t">Lepai LP-2020A+</text>
-  <text x="844" y="313" class="s">amplifier, 12 V DC in</text>
-  <path d="M500 322V370" class="arr" marker-end="url(#a)"/>
+  <!-- adapter -->
+  <rect x="350" y="190" width="300" height="86" rx="14" class="box"/>
+  <text x="500" y="226" class="t">Power adapter</text>
+  <text x="500" y="253" class="s">12 V · 3.33 A (40 W)</text>
+  <path d="M500 276V370" class="arr" marker-end="url(#a)"/>
 
   <!-- DC jack -->
   <rect x="320" y="374" width="360" height="116" rx="14" class="box"/>
@@ -79,7 +72,7 @@
   <text x="262" y="1034" class="n">USB-C</text>
   <rect x="130" y="1060" width="240" height="90" rx="14" class="box"/>
   <text x="250" y="1100" class="t">Raspberry Pi 4</text>
-  <text x="250" y="1126" class="s">power input</text>
+  <text x="250" y="1126" class="s">and, from its pins, the display</text>
   <path d="M760 1000V1056" class="arr" marker-end="url(#a)"/>
   <text x="772" y="1024" class="n">the drive case's</text>
   <text x="772" y="1043" class="n">second (power) USB plug</text>
