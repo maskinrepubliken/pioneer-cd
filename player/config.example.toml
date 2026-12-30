@@ -6,10 +6,11 @@
 # "philips": black, with the colours and typefaces of a 1959 Philips radio.
 # Also set on the screen (Inställningar, Konfiguration).
 theme = "paper"
-# The highest the volume goes (0–100; 28 is the level that sounded right),
+# The highest the volume goes (0–100: 100 is all the Pi's jack gives, which an
+# old radio's pick-up input wants; lower it for an amplifier that is too loud),
 # the screen's brightness (%), minutes without a press before the screen
 # goes dark (0: never; a touch lights it), and dB more for Bluetooth, which phones send quieter.
-volume_cap = 60
+volume_cap = 100
 brightness = 100
 sleep_minutes = 10
 bluetooth_boost = 8

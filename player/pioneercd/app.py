@@ -64,7 +64,7 @@ class Settings:
     the screen's brightness, which way up it is, when it sleeps, what the home
     page shows and the Bluetooth name are also set on the screen (Inställningar), and
     what is set there is kept between boots in a state file."""
-    DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
+    DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 100, "brightness": 100, "sleep_minutes": 10,
                 "bluetooth_boost": 8, "flipped": 0, "mono": 0,
                 "bluetooth_name": "Pioneer CD",
                 "sleep_seconds": -1,        # set on the screen; until then, the config's sleep_minutes

@@ -53,6 +53,7 @@ def test_minns_and_forget(tmp_path):
 
 def test_volume_stops_at_the_cap(tmp_path):
     app = player(tmp_path)
+    app.settings.values["volume_cap"] = 60
     app.do("volume", {"level": 99}, 1)
     assert app.volume.level == 60
 
