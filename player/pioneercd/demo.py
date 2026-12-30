@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import web, wifi
+from . import system, web, wifi
 from .app import App, Settings
 
 
@@ -139,6 +139,10 @@ def main():
             {"ssid": "Kaféet", "signal": 30, "secure": False, "saved": False, "active": False}]
     wifi.networks = lambda rescan=True: nets
     wifi.connect = lambda ssid, password=None: password != "fel-fel-fel"
+    box = {"commit": "a1b2c3d", "date": "2026-12-30", "subject": "feat(screen): Inställningar, System", "behind": 0,
+           "fetched": None, "updating": False, "last": None}
+    system.status = lambda fetch=False: {**box, "behind": 2 if fetch else box["behind"], "fetched": True if fetch else None}
+    system.update = system.restart_screen = system.reboot = lambda: True
     web.serve(app, "127.0.0.1", port)
     print(f"http://127.0.0.1:{port}/", flush=True)
     while True:

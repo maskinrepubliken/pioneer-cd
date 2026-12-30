@@ -1,0 +1,19 @@
+// /etc/polkit-1/rules.d/50-pioneer-cd-system.rules: what the player (user pi)
+// may do to the box from the screen (Inställningar, System): start its own
+// update, restart the browser on the screen, and restart the Pi. Nothing
+// else of systemd's.
+polkit.addRule(function (action, subject) {
+    if (subject.user != "pi") {
+        return;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units") {
+        var unit = action.lookup("unit"), verb = action.lookup("verb");
+        if ((unit == "pioneer-cd-update.service" && verb == "start") ||
+            (unit == "pioneer-cd-screen.service" && verb == "restart")) {
+            return polkit.Result.YES;
+        }
+    }
+    if (action.id.indexOf("org.freedesktop.login1.reboot") == 0) {
+        return polkit.Result.YES;
+    }
+});

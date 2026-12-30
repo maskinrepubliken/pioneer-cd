@@ -1,0 +1,8 @@
+[Unit]
+Description=Pioneer Pickup: update from GitHub and install
+# Started from the screen (Inställningar, System). A unit of its own, so it
+# goes on when the install restarts the player that started it.
+
+[Service]
+Type=oneshot
+ExecStart=@REPO@/system/update.sh

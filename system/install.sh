@@ -47,6 +47,9 @@ install -D -m 644 "$REPO/system/bluealsa-sink.conf" /etc/systemd/system/bluealsa
 # A phone's sound follows the player's choice of stereo or mono.
 install -D -m 644 "$REPO/system/bluealsa-aplay.conf" /etc/systemd/system/bluealsa-aplay.service.d/pioneer-cd.conf
 install -m 644 "$REPO/system/pioneer-cd-sound.rules" /etc/polkit-1/rules.d/50-pioneer-cd-sound.rules
+# Updating and restarting from the screen (Inställningar, System).
+install -m 644 "$REPO/system/pioneer-cd-system.rules" /etc/polkit-1/rules.d/50-pioneer-cd-system.rules
+sed "s|@REPO@|$REPO|" "$REPO/system/pioneer-cd-update.service" > /etc/systemd/system/pioneer-cd-update.service
 install -m 644 "$REPO/system/pioneer-cd-bt-agent.service" /etc/systemd/system/pioneer-cd-bt-agent.service
 # With no Wi-Fi, the player may bring up a paired phone's internet over Bluetooth.
 install -m 644 "$REPO/system/pioneer-cd-network.rules" /etc/polkit-1/rules.d/50-pioneer-cd-network.rules

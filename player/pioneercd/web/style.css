@@ -211,7 +211,8 @@ div.row { padding: 0 14px 0 0; gap: 10px; }
 
 /* ---- Inställningar: its two parts as capsules in the heading; a card a
    setting, its name, less and more around its value ---- */
-.head .knapp { height: 52px; padding: 0 20px; }
+.head .knapp { height: 52px; padding: 0 16px; font-size: 17px; }
+.head { gap: 10px; }
 .head .round { width: 52px; height: 52px; font-size: 24px; }
 .settings { display: flex; flex-direction: column; gap: 10px; padding: 2px 20px 16px; }
 .setting { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 18px; border-radius: var(--radius-m); }

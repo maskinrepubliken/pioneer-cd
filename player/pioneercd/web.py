@@ -4,7 +4,8 @@ The browser on the touch screen opens http://127.0.0.1:8080/ (web/index.html
 and its script, style and typefaces). The page listens to /api/events, where the
 player's state comes as JSON whenever it changes, and posts what is touched
 to /api/do. The library's lists come from /api/library/…, pictures from
-/cover/…, and the Wi-Fi networks from /api/wifi, which also joins one. The Jellyfin key never leaves the player: the page asks the
+/cover/…, the Wi-Fi networks from /api/wifi, which also joins one, and the box's
+version from /api/system, which also updates and restarts it. The Jellyfin key never leaves the player: the page asks the
 player, and the player asks Jellyfin.
 
 Only this machine can reach it, unless [web] host in the config says otherwise.
@@ -16,7 +17,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import wifi
+from . import system, wifi
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -52,7 +53,7 @@ def handler(app):
 
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
-            path, query = url.path, urllib.parse.parse_qs(url.query)
+            path, query = url.path, urllib.parse.parse_qs(url.query, keep_blank_values=True)     # ?rescan has no value
             parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/")]
             try:
                 found = page_file(urllib.parse.unquote(path))
@@ -60,6 +61,8 @@ def handler(app):
                     self.send(200, *found)
                 elif path == "/api/events":
                     self.events()
+                elif path == "/api/system":
+                    self.send(200, system.status(fetch="check" in query))
                 elif path == "/api/wifi":
                     self.send(200, {"networks": wifi.networks(rescan="rescan" in query)})
                 elif parts[:2] == ["api", "library"] and len(parts) in (3, 4):
@@ -85,6 +88,10 @@ def handler(app):
                     with app.lock:
                         app.do("touch", {}, time.monotonic())
                     self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
+                    return
+                if self.path == "/api/system":      # the box itself: update, restart
+                    what = {"update": system.update, "screen": system.restart_screen, "reboot": system.reboot}[body["action"]]
+                    self.send(200, {"ok": what()})
                     return
                 if self.path == "/api/play":        # an album, a playlist or an artist, straight from a list
                     kind, _, item = str(body["path"]).partition("/")

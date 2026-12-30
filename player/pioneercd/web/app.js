@@ -329,7 +329,7 @@ function viewBluetooth() {
   return { key: JSON.stringify(b), html };
 }
 
-// Inställningar, in two parts. Wifi, first: the networks in reach, and joining
+// Inställningar, in three parts (the third, System, is below). Wifi, first: the networks in reach, and joining
 // one (its password typed on the page's keys, below). Konfiguration: the volume
 // out to the amplifier, the screen's light, when it goes dark, which way up
 // the picture is, and which functions are on. A touch on − or + is one
@@ -447,6 +447,58 @@ function viewConfig() {
   </div></div>`;
 }
 
+// System: which version runs, updating it from GitHub, and restarting the
+// screen's browser or the whole Pi. The Pi is only restarted on a second touch.
+const box = { status: null, checking: false, asked: "", askedAt: 0, sure: 0 };
+
+async function loadBox(check) {
+  box.checking = !!check;
+  draw();
+  try {
+    const r = await fetch("/api/system" + (check ? "?check" : ""));
+    if (r.ok) box.status = await r.json();
+  } catch (e) { /* the player is restarting: asked again in a moment */ }
+  box.checking = false;
+  draw();
+}
+setInterval(() => {         // while an update runs, and after it: how it goes
+  if (state && here().view === "settings" && settingsPart === "system" && (box.asked === "update" || box.status?.updating)) loadBox(false);
+}, 3000);
+
+async function boxDo(action) {
+  box.asked = action;
+  box.askedAt = Date.now();
+  draw();
+  try { await fetch("/api/system", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }); } catch (e) { /* restarting */ }
+  if (action !== "update") setTimeout(() => { box.asked = ""; draw(); }, 8000);
+}
+
+function viewSystem() {
+  const st = box.status;
+  if (!st) return message("Läser version");
+  // Asked for, and not yet told how it went: the update's word is newer than the asking when it is done.
+  const updating = st.updating || (box.asked === "update" && !(st.last && st.last.time * 1000 > box.askedAt - 5000));
+  if (!updating && box.asked === "update") box.asked = "";
+  const last = st.last ? `${st.last.status === "ok" ? "" : "Fel: "}${st.last.message}` : "";
+  const word = updating ? "Uppdaterar, spelaren startar om" : box.checking ? "Söker" : st.fetched === false ? "Fel: GitHub gick inte att nå"
+    : st.behind ? `${st.behind} nya ändringar finns` : st.fetched ? "Senaste versionen" : last || "Version";
+  const sure = Date.now() - box.sure < 4000;
+  return `<div class="scroll"><div class="settings">
+    <div class="card setting">
+      <div class="what"><span class="name">${esc(st.commit)} · ${esc(st.date)}</span><span class="label">${esc(word)}</span></div>
+      ${st.behind && !updating ? `<button class="knapp primar" data-box="update">Uppdatera</button>` : `<button class="knapp" data-box="check"${updating || box.checking ? " disabled" : ""}>Sök uppdatering</button>`}
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Skärmen</span><span class="label">${box.asked === "screen" ? "Startar om" : "Webbläsaren som visar sidan"}</span></div>
+      <button class="knapp" data-box="screen">Starta om</button>
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Spelaren</span><span class="label">${box.asked === "reboot" ? "Startar om" : sure ? "Tryck igen för att starta om" : "Hela Pi:n"}</span></div>
+      <button class="knapp${sure ? " primar" : ""}" data-box="reboot">${sure ? "Säker?" : "Starta om"}</button>
+    </div>
+  </div></div>`;
+}
+
 function viewSettings() {
   if (settingsPart === "wifi" && !wifi.networks && !wifi.error && !wifi.loading) {
     wifi.loading = true;
@@ -454,10 +506,10 @@ function viewSettings() {
   }
   const part = (id, name) => `<button class="knapp${settingsPart === id ? " on" : ""}" data-part="${id}">${name}</button>`;
   const html = `<div class="page">
-    <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}</div>
-    ${settingsPart === "wifi" ? viewWifi() : viewConfig()}
+    <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}${part("system", "System")}</div>
+    ${settingsPart === "wifi" ? viewWifi() : settingsPart === "system" ? viewSystem() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
+  const key = settingsPart === "wifi" ? [wifi] : settingsPart === "system" ? [box, Date.now() - box.sure < 4000] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 
@@ -638,10 +690,16 @@ document.addEventListener("pointerdown", (e) => {
 for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(held));
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key],[data-name],[data-playitem]");
+  const el = e.target.closest("#back,[data-go],[data-do],[data-open],[data-retry],[data-part],[data-join],[data-search],[data-key],[data-name],[data-playitem],[data-box]");
   if (!el || el.disabled) return;
   if (el.dataset.key != null) return press(el.dataset.key);
-  if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; return draw(); }
+  if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; if (settingsPart === "system") loadBox(false); return draw(); }
+  if (el.dataset.box) {
+    const what = el.dataset.box;
+    if (what === "check") return loadBox(true);
+    if (what === "reboot" && Date.now() - box.sure > 4000) { box.sure = Date.now(); setTimeout(draw, 4100); return draw(); }
+    return boxDo(what);
+  }
   if ("search" in el.dataset) return searchWifi();
   if (el.dataset.playitem) {
     fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset, title: el.dataset.title, via: via() }) });
