@@ -238,3 +238,14 @@ def test_a_disc_saved_here_is_in_the_library_until_the_server_has_it(tmp_path):
     assert app.mpv.urls == [str(folder / "01 Spår 1.mp3")]
     assert app.ripper.state_of("disc1") == "sparad" and app.ripper.waiting() == []      # no server set to send to
     assert [r["label"] for r in app.library("added")["rows"]][0] == "Skiva 1"
+
+
+def test_a_disk_plugged_in_later_is_read(tmp_path):
+    import shutil
+    app = synced(tmp_path)
+    shutil.move(str(tmp_path / "disk"), str(tmp_path / "away"))        # the disk is pulled out
+    assert not app.disk.summary()["there"] and not app.disk.ready()
+    app.disk.index, app.disk.have = None, set()                         # as a player started without it
+    shutil.move(str(tmp_path / "away"), str(tmp_path / "disk"))        # and plugged in again
+    sums = app.disk.summary()
+    assert sums["there"] and sums["tracks"] == sums["have"] > 0 and app.disk.ready()

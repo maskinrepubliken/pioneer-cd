@@ -61,6 +61,7 @@ class Disk:
                        "error": "", "checked": None, "last": None}
         self.stop = threading.Event()
         self.lock = threading.Lock()
+        self.seen = self.there()    # whether the disk was there when last looked (summary)
         self.load()
 
     # ------------------------------------------------------------ what is here
@@ -116,7 +117,13 @@ class Disk:
         return self.file_of(track) if track.get("Id") in self.have else None
 
     def summary(self):
-        """For the screen: {"there", "tracks", "have", "free", "total", "synced"}."""
+        """For the screen: {"there", "tracks", "have", "free", "total", "synced"}. Asked every
+        other second, it is also where a disk plugged in later (or slow to show at start,
+        or back after it dropped out) is seen, and read."""
+        there = self.there()
+        if there and not self.seen and not self.status["running"]:
+            self.load()
+        self.seen = there
         tracks = (self.index or {}).get("tracks", {})
         space = self.space() if self.there() else None
         return {"there": self.there(), "tracks": len(tracks), "have": sum(1 for i in tracks if i in self.have),
