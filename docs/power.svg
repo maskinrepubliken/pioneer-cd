@@ -33,7 +33,13 @@
   <text x="580" y="459" class="t" style="font-size:26px">−</text>
 
   <!-- to wagos -->
-  <path d="M420 470V620" class="red"/>
+  <path d="M420 470V515" class="red"/>
+  <rect x="350" y="515" width="140" height="66" rx="12" fill="#fff4e5" stroke="#e8710a" stroke-width="3"/>
+  <text x="420" y="542" class="t" style="font-size:19px">Fuse</text>
+  <text x="420" y="566" class="s" style="fill:#111">2.5 A slow</text>
+  <text x="180" y="545" class="n" style="fill:#e8710a;font-weight:600">on plus, before</text>
+  <text x="180" y="565" class="n" style="fill:#e8710a;font-weight:600">everything else</text>
+  <path d="M420 581V620" class="red"/>
   <path d="M580 470V620" class="blk"/>
   <rect x="375" y="620" width="90" height="50" rx="8" fill="#ffa000" stroke="#333" stroke-width="2"/>
   <text x="420" y="652" class="t" style="font-size:18px">Wago +</text>
@@ -43,13 +49,8 @@
   <text x="700" y="652" class="n">one for plus, one for minus:</text>
   <text x="700" y="672" class="n">one wire in, two wires out.</text>
 
-  <!-- plus: left through fuse to Pi converter, right direct to drive converter -->
-  <path d="M400 670V700H210V720" class="red"/>
-  <rect x="140" y="720" width="140" height="70" rx="12" fill="#fff4e5" stroke="#e8710a" stroke-width="3"/>
-  <text x="210" y="748" class="t" style="font-size:19px">Fuse</text>
-  <text x="210" y="772" class="s" style="fill:#111">2.5 A slow</text>
-  <text x="20" y="815" class="n" style="fill:#e8710a;font-weight:600">Pi branch only</text>
-  <path d="M210 790V880" class="red"/>
+  <!-- plus: to both converters -->
+  <path d="M400 670V700H210V880" class="red"/>
   <path d="M440 670V700H710V880" class="red"/>
   <!-- minus -->
   <path d="M560 670V760H290V880" class="blk"/>

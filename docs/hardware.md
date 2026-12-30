@@ -20,7 +20,7 @@ wired, and how to check each step. The software side is in the [README](../READM
 | Power adapter, 12 V 3.33 A (40 W) | all power | |
 | DC jack (female) with screw terminal | 12 V onto wires | + and − marked on the terminal |
 | 2 lever connectors (Wago, 3 openings) | joins the wires | one for plus, one for minus |
-| Fuse holder + fuse, 2.5 A slow | protects the Pi branch | any 2–3 A fuse works |
+| Fuse holder + fuse, 2.5 A slow | on plus, in front of everything | if it goes when a disc starts, a 3.15 A slow one |
 | Converter A: 12 → 5 V, 5 A, USB-C | powers the Pi, and through it the display | |
 | Converter B: 12 → 5 V, 3 A, USB-A | powers the drive | sealed "12 V to USB" type with two bare input wires (8–35 V in) |
 | 2 jumper wires, female–female | 5 V and ground to the display | |
@@ -86,11 +86,10 @@ Konfiguration, Skärmens håll. The touches turn with it.
 One 12 V adapter feeds everything:
 
 1. The adapter goes into the **DC jack** with screw terminal.
-2. From the DC jack's **+** a red wire goes into the **plus Wago**; from its **−** a black wire
-   goes into the **minus Wago**.
-3. Out of the **plus Wago** come two red wires:
-   - one through the **fuse** to **IN +** on **converter A** (the Pi's),
-   - one straight to **IN +** on **converter B** (the drive's).
+2. From the DC jack's **+** a red wire goes through the **fuse** into the **plus Wago**; from
+   its **−** a black wire goes into the **minus Wago**.
+3. Out of the **plus Wago** come two red wires, to **IN +** on **converter A** (the Pi's) and
+   on **converter B** (the drive's).
 4. Out of the **minus Wago** come two black wires, to **IN −** on each converter.
 5. Converter A's USB-C goes into the Pi's power input. The display takes its power from the Pi.
 6. Converter B's USB-A takes the drive case's **second USB plug** (the one for power). The
@@ -115,9 +114,15 @@ charger for the Pi, and any USB charger for the drive's power plug.
   port), and the SSD was gone in the middle of a sync. Nothing on it was lost, but it came back
   under another name and had to be mounted again (`sudo systemctl restart mnt-pickup.automount`,
   after stopping the player). Built in, with every plug fixed, this does not happen.
-- **The fuse is on the Pi's branch only.** The adapter limits its own current if something
-  shorts, so a fuse is not strictly needed. Kept in front of the Pi it protects the most
-  expensive part, and the drive's spin-up current does not pass through it.
+- **The fuse is on plus, in front of everything.** The adapter limits its own current if
+  something shorts, so a fuse is not strictly needed; where it is, it covers both branches and
+  all the wiring. The peak below is close to its 2.5 A, but a slow fuse bears a short peak. If
+  it goes when a disc starts, take a 3.15 A slow one.
+- **A lever connector joins everything put into it.** The plus Wago holds only plus wires, the
+  minus Wago only minus. Each wire is stripped about 1 cm, goes in as bare copper only, with
+  the lever up, and the lever is shut all the way; a tug tells whether it holds. A wire whose
+  insulation is caught in the clamp looks right and carries nothing: that kept the Pi dark
+  here once.
 
 ### Power budget
 
@@ -162,7 +167,8 @@ a set must not be connected to anything without an isolating transformer. If you
 ask someone who repairs them.
 
 The volume is set on the screen and, after it, with the radio's own knob. The highest the
-screen's goes is `volume_cap` in the config.
+screen's goes is `volume_cap` in the config: 100, all the jack gives, is what the radio's
+input wants here (at 60 it was half of what was needed).
 
 Check: `speaker-test -c 2 -t wav` says "Front Left" and "Front Right"; with mono on, both come
 out of the one speaker.
@@ -194,7 +200,8 @@ The HDMI ports are not used.
 | What you see | Likely cause |
 |---|---|
 | The drive drops out when a disc spins up | the drive's power plug is in the Pi, not converter B |
-| Nothing at all | fuse blown, or plus and minus swapped at the DC jack; measure 12 V at converter A's IN |
+| Nothing at all | fuse blown; a wire not making contact in a Wago (strip it again); or plus and minus swapped at the DC jack. Measure 12 V at the DC jack, then at converter A's IN |
+| Too quiet at full volume | `volume_cap` in the config is below 100 |
 | Screen dark, the Pi runs | the ribbon (loose, or broken), or the 5 V and ground wires: see Checking the display |
 | Picture, but no touch | the ribbon is not fully in |
 | A pointer in the middle of the screen | install.sh was not run to its end (it writes the invisible cursor theme) |
