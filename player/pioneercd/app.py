@@ -155,7 +155,7 @@ class App:
         self.channel = next((i for i, ch in enumerate(self.channels) if ch["name"] == start), 0)
         self.playing = None         # "radio", "jellyfin", "cd" or None: what mpv plays
         self.queue = []
-        self.queue_title = ""
+        self.queue_title = self.queue_via = ""
         self.counted = set()        # queue positions already counted as played in Jellyfin
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
         self.covers = collections.OrderedDict()  # pictures fetched, by their address on the screen
@@ -265,7 +265,7 @@ class App:
                 return None
             t = self.queue[min(i, len(self.queue) - 1)]
             return {"source": "library", "label": f"{i + 1} av {len(self.queue)}", "title": t.get("Name", ""),
-                    "subtitle": jellyfin.artist(t), "line": t.get("Album") or "", "list": self.queue_title,
+                    "subtitle": jellyfin.artist(t), "line": t.get("Album") or "", "list": self.queue_title, "via": self.queue_via,
                     "cover": f"/cover/library/{t.get('AlbumId') or t['Id']}",
                     "position": round(p.get("time-pos") or 0), "duration": round(p.get("duration") or jellyfin.seconds(t)),
                     "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
@@ -443,11 +443,12 @@ class App:
         if self.cd_album:
             self.play_cd(int(index) % len(self.cd_album["tracks"]))
 
-    def do_play(self, list, index, title=""):
-        """A track of one of the library's lists the screen has asked for; title is the list's name."""
+    def do_play(self, list, index, title="", via=""):
+        """A track of one of the library's lists the screen has asked for; title is the list's
+        name, via the way in on the home page it was found by (albums, artists, …)."""
         tracks = self.lists.get(list)
         if tracks:
-            self.play_tracks(tracks, int(index) % len(tracks), str(title))
+            self.play_tracks(tracks, int(index) % len(tracks), str(title), str(via))
 
     def do_eject(self):
         """Opens the tray. The disc stops first, and the drive is let go of, or it will not open."""
@@ -463,7 +464,7 @@ class App:
                 print("cd eject:", repr(e), flush=True)
         threading.Thread(target=run, daemon=True).start()
 
-    def play_item(self, kind, item, shuffle=False, title=""):
+    def play_item(self, kind, item, shuffle=False, title="", via=""):
         """An album, a playlist or all of an artist from the start, or shuffled, without
         opening it first. Called without the lock: it asks Jellyfin for the tracks."""
         if kind == "artist":
@@ -478,7 +479,7 @@ class App:
                 return
             if shuffle:
                 random.shuffle(tracks)
-            self.play_tracks(tracks, 0, title)
+            self.play_tracks(tracks, 0, title, via)
             if shuffle:
                 self.shuffled, self.unshuffled = True, list(found)
 
@@ -587,9 +588,10 @@ class App:
                 self.covers.popitem(last=False)
         return found
 
-    def play_tracks(self, tracks, start, title=""):
+    def play_tracks(self, tracks, start, title="", via=""):
         self.pause_phone()
         self.queue_title = title        # the list's name: a playlist's, an album's
+        self.queue_via = via            # the way in it was found by, for the home page to mark
         self.shuffled, self.unshuffled = False, []
         self.queue = tracks
         self.counted = set()

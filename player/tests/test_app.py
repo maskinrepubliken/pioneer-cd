@@ -155,3 +155,10 @@ def test_all_of_an_artist_plays_from_the_list(tmp_path):
     app.play_item("artist", "Joni Mitchell", title="Joni Mitchell")
     playing = app.state(1)["playing"]
     assert (playing["label"], playing["subtitle"], playing["list"]) == ("1 av 16", "Joni Mitchell", "Joni Mitchell")
+
+
+def test_the_way_in_is_told_back(tmp_path):
+    app = player(tmp_path)
+    page = app.library("album", "a0")
+    app.do("play", {"list": page["play"], "index": 0, "title": "Abbey Road", "via": "albums"}, 1)
+    assert app.state(1)["playing"]["via"] == "albums"

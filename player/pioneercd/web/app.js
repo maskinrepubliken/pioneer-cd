@@ -53,6 +53,9 @@ function send(action, args = {}) {
 // library's lists ({view: "library", path, title} and, once fetched, its rows).
 const trail = [{ view: "home" }];
 const here = () => trail[trail.length - 1];
+// The way in on the home page that the list showing was reached by (albums, artists, …):
+// sent along when something is played, so the home page can mark that way.
+const via = () => trail.find((step) => step.view === "library")?.path || "";
 
 function arrive(from) {
   // Visible to phones only while the Blåtand page shows.
@@ -158,7 +161,7 @@ function viewHome() {
   const shown = state.shown;
   const way = (path) => {
     const [, name, , label] = WAYS.find((w) => w[0] === path);
-    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, path, state.library ? label : "Inte inställt", !state.library);
+    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, path, state.library ? label : "Inte inställt", !state.library, playing("library") && p.via === path);
   };
   const tiles = [
     // With no disc in, a touch on CD opens the tray at once.
@@ -170,7 +173,7 @@ function viewHome() {
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
-  return { key: JSON.stringify([p && [p.source, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
+  return { key: JSON.stringify([p && [p.source, p.via, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
 }
 
 function viewNow() {
@@ -288,7 +291,7 @@ function viewLibrary() {
   const playable = (r) => r.open && /^(album|playlist|artist)\//.test(r.open);
   const row = (r, i) => `
     <div class="row" data-letter="${esc(letterOf(r.label))}">
-      <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title }))}' data-then="now"`}>
+      <button class="main" ${r.open ? `data-open="${esc(r.open)}" data-title="${esc(r.label)}"` : `data-do="play" data-args='${esc(JSON.stringify({ list: page.play, index: i, title: page.title, via: via() }))}' data-then="now"`}>
         ${r.num != null ? `<span class="num">${r.num}</span>` : r.cover ? cover(r.cover, r.label) : ""}
         <span class="text"><div class="title">${esc(r.label)}</div>${r.sub ? `<div class="by">${esc(r.sub)}</div>` : ""}</span>
         ${r.value ? `<span class="value">${esc(r.value)}</span>` : ""}${r.open && !playable(r) ? `<span class="more">${icon("back")}</span>` : ""}
@@ -641,7 +644,7 @@ document.addEventListener("click", (e) => {
   if (el.dataset.part) { settingsPart = el.dataset.part; here().scroll = 0; return draw(); }
   if ("search" in el.dataset) return searchWifi();
   if (el.dataset.playitem) {
-    fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset, title: el.dataset.title }) });
+    fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: el.dataset.playitem, shuffle: "shuffle" in el.dataset, title: el.dataset.title, via: via() }) });
     return go("now");
   }
   if ("name" in el.dataset) return type("Blåtandsnamn: så heter spelaren för telefoner", state.bluetooth.name, 1, (text) => { send("bluetooth_name", { name: text }); back(); });
