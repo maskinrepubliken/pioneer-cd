@@ -879,7 +879,9 @@ for (const name of ["pointerup", "pointercancel", "pointerleave"]) document.addE
 let seeking = null;
 const seekAt = (e) => {
   const box = seeking.getBoundingClientRect();
-  const fraction = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+  // With the picture turned upside down (Skärmens håll) the line starts at its right end.
+  const along = (e.clientX - box.left) / box.width;
+  const fraction = Math.max(0, Math.min(1, state.flipped ? 1 - along : along));
   $(".bar span", seeking).style.width = `${100 * fraction}%`;
   if (state.playing) $("#pos").textContent = clock(fraction * state.playing.duration);
   return fraction;
@@ -899,8 +901,11 @@ document.addEventListener("pointercancel", () => { seeking = null; });
 // The letters down the side of a long list: a finger on one, or drawn along them, jumps there.
 function letterAt(e) {
   const spans = [...$(".letters").children];
-  const top = spans[0].getBoundingClientRect().top, bottom = spans[spans.length - 1].getBoundingClientRect().bottom;
-  const i = Math.max(0, Math.min(spans.length - 1, Math.floor(((e.clientY - top) / (bottom - top)) * spans.length)));
+  // The strip as it lies on the glass: turned upside down, its first letter is at the bottom.
+  const first = spans[0].getBoundingClientRect(), last = spans[spans.length - 1].getBoundingClientRect();
+  const top = Math.min(first.top, last.top), bottom = Math.max(first.bottom, last.bottom);
+  const down = (e.clientY - top) / (bottom - top);
+  const i = Math.max(0, Math.min(spans.length - 1, Math.floor((state.flipped ? 1 - down : down) * spans.length)));
   const letter = spans[i].textContent;
   const at = here().rows.findIndex((r) => letterOf(r.label) === letter);
   if (at >= 0) $(".scroll").scrollTop = at * ROW;
