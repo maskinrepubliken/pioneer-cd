@@ -1,7 +1,7 @@
 """The screen as a web page, and the player's side of it.
 
 The browser on the touch screen opens http://127.0.0.1:8080/ (web/index.html
-and its script and style). The page listens to /api/events, where the
+and its script, style and typefaces). The page listens to /api/events, where the
 player's state comes as JSON whenever it changes, and posts what is touched
 to /api/do. The library's lists come from /api/library/…, pictures from
 /cover/…. The Jellyfin key never leaves the player: the page asks the
@@ -17,8 +17,18 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
-FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-         "/style.css": ("style.css", "text/css; charset=utf-8")}
+KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
+
+
+def page_file(path):
+    """A file of the page's, by its address: (bytes, content type), or None. Nothing outside web/."""
+    name = os.path.normpath(os.path.join(WEB, "index.html" if path == "/" else path.lstrip("/")))
+    kind = KINDS.get(os.path.splitext(name)[1])
+    if not kind or not name.startswith(WEB + os.sep) or not os.path.isfile(name):
+        return None
+    with open(name, "rb") as f:
+        return f.read(), kind
 
 
 def handler(app):
@@ -43,10 +53,9 @@ def handler(app):
             path, query = url.path, urllib.parse.parse_qs(url.query)
             parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/")]
             try:
-                if path in FILES:
-                    name, kind = FILES[path]
-                    with open(os.path.join(WEB, name), "rb") as f:
-                        self.send(200, f.read(), kind)
+                found = page_file(urllib.parse.unquote(path))
+                if found:
+                    self.send(200, *found)
                 elif path == "/api/events":
                     self.events()
                 elif parts[:2] == ["api", "library"] and len(parts) in (3, 4):

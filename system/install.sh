@@ -12,6 +12,10 @@ apt-get install -y mpv fonts-ibm-plex cage chromium curl \
 install -m 644 "$REPO/system/pioneer-cd-backlight.rules" /etc/udev/rules.d/50-pioneer-cd-backlight.rules
 udevadm control --reload
 udevadm trigger --subsystem-match=backlight --action=add
+# No pointer in the middle of the picture, and none of Chromium's own bubbles
+# (translate, passwords, notifications), as on Pioneer TV.
+python3 "$REPO/system/blank-cursors.py" /usr/share/icons/pioneer-pickup-blank
+install -D -m 644 "$REPO/system/chromium-policies.json" /etc/chromium/policies/managed/pioneer-pickup.json
 install -m 644 "$REPO/system/pioneer-cd-screen.service" /etc/systemd/system/pioneer-cd-screen.service
 
 # The USB sound card is the default output, through the player's own volume
