@@ -94,12 +94,27 @@ def rescan():
     subprocess.Popen(["nmcli", "device", "wifi", "rescan"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+left = False        # the Wi-Fi was left by hand (leave): nothing is joined by itself until one is joined by hand
+
+
+def leave():
+    """Leaves the Wi-Fi that is joined, and stays off it: for trying the player with no
+    network. NetworkManager joins nothing by itself on a device disconnected by hand, and
+    neither does auto(), until a network is joined from the screen (or the Pi is restarted)."""
+    global left
+    for line in _nmcli("-t", "-f", "DEVICE,TYPE", "device").stdout.splitlines():
+        device, _, kind = line.partition(":")
+        if kind == "wifi":
+            left = _nmcli("device", "disconnect", device).returncode == 0 or left
+    return left
+
+
 def auto():
     """Listens anew and, if no Wi-Fi is joined, joins the saved network in reach that is
     preferred (NetworkManager's priority, then the strongest). Returns (the networks, the
     name of the one joined or None)."""
     found = networks(rescan=True)
-    if any(n["active"] for n in found):
+    if left or any(n["active"] for n in found):
         return found, None
     known = saved()
     def rank(n):
@@ -115,6 +130,8 @@ def auto():
 def connect(ssid, password=None):
     """Joins a network: a saved one as it is saved, another with the password (None for an
     open one). True if it is joined. A network that could not be joined is not kept."""
+    global left
+    left = False
     known = saved()
     if not password and ssid in known:
         return _nmcli("connection", "up", "id", known[ssid], timeout=60).returncode == 0

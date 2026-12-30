@@ -91,6 +91,9 @@ def handler(app):
                         found, joined = wifi.auto()
                         self.send(200, {"networks": found, "joined": joined})
                         return
+                    if body.get("leave"):           # the joined network's row was held: off it, to try without
+                        self.send(200, {"ok": wifi.leave()})
+                        return
                     self.send(200, {"ok": wifi.connect(str(body["ssid"]), body.get("password") or None)})
                     return
                 if self.path == "/api/system":      # the box itself: update, restart

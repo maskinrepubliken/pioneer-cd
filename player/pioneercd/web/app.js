@@ -835,7 +835,7 @@ document.addEventListener("click", (e) => {
   if ("name" in el.dataset) return type("Blåtandsnamn: så heter spelaren för telefoner", state.bluetooth.name, 1, (text) => { send("bluetooth_name", { name: text }); back(); });
   if (el.dataset.join != null) {
     const ssid = el.dataset.join;
-    if (wifi.joining) return;
+    if (wifi.joining || turnedOff) return;       // held: it was left already
     if ("secure" in el.dataset) { wifi.failed = ""; return type(`Lösenord till ${ssid}`, "", 8, (text, step) => join(ssid, text, step)); }
     return join(ssid);      // saved, or open: no password to ask for
   }
@@ -861,6 +861,13 @@ document.addEventListener("pointerdown", (e) => {
   const el = e.target.closest("[data-off]");
   turnedOff = false;
   if (el) offTimer = setTimeout(() => { turnedOff = true; send(el.dataset.do, { off: true }); }, 600);
+  // The Wi-Fi that is joined, held: it is left, to try the player with no network.
+  const net = e.target.closest(".row.on[data-join]");
+  if (net) offTimer = setTimeout(async () => {
+    turnedOff = true;
+    try { await fetch("/api/wifi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ leave: true }) }); } catch { /* the page is told by the list */ }
+    loadWifi(false);
+  }, 900);
 });
 for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => clearTimeout(offTimer));
 
