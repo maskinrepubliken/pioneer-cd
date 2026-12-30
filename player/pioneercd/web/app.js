@@ -96,7 +96,7 @@ const letterOf = (name) => { const c = name.slice(0, 1).toUpperCase(); return /\
 // it plays from (art.js, as on the home page), or in a list the name's first letter.
 const ART_OF = { cd: "cd", radio: "radio", bluetooth: "bluetooth", library: "albums" };
 function cover(src, name, source) {
-  const under = name == null ? art(ART_OF[source] || "albums") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
+  const under = name == null ? art(ART_OF[source] || "albums", state.theme === "philips") : `<span class="initial">${esc(name.slice(0, 1).toUpperCase())}</span>`;
   return `<div class="cover">${under}${src ? `<img src="${esc(picture(src))}" data-src="${esc(src)}" alt="" onerror="lost(this)">` : ""}</div>`;
 }
 
@@ -162,8 +162,8 @@ const WAYS = [
 function viewHome() {
   const p = state.playing, d = state.cd, b = state.bluetooth;
   const tile = (attr, name, symbol, note, off, on) => off
-    ? `<div class="card tile off">${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
-    : `<button class="card tile${on ? " on" : ""}" data-lamp="${on ? "on" : "off"}" data-lamp-id="tile:${symbol}" ${attr}>${art(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
+    ? `<div class="card tile off">${art(symbol, state.theme === "philips")}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
+    : `<button class="card tile${on ? " on" : ""}" data-lamp="${on ? "on" : "off"}" data-lamp-id="tile:${symbol}" ${attr}>${art(symbol, state.theme === "philips")}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const way = (path) => {
@@ -180,7 +180,7 @@ function viewHome() {
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
-  return { key: JSON.stringify([p && [p.source, p.via, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
+  return { key: JSON.stringify([p && [p.source, p.via, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown, state.theme]), html };
 }
 
 function viewNow() {
