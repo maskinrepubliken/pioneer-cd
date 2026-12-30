@@ -50,3 +50,12 @@
 /* What plays is set upright: the dial has no italic. */
 [data-theme="philips"] :is(.sentence, .line, .head .sub, .nothing) { font-style: normal; }
 [data-theme="philips"] .by, [data-theme="philips"] .after b, [data-theme="philips"] .channel .air { font-weight: 500; }
+
+/* What is chosen: its band at the top in the gold of its edge, not the ivory. */
+[data-theme="philips"] .card.on::before { background: var(--ink); }
+
+/* While it sounds, the lamp behind the dial is lit, as on the radio: a warm
+   glow through the black glass, behind Spelas nu and behind the tile of what
+   plays. Paused or stopped, the glass is black again. The one gradient here. */
+[data-theme="philips"].now.lit { background: radial-gradient(ellipse 75% 60% at 50% 42%, rgba(222, 122, 68, 0.40), rgba(222, 122, 68, 0.14) 55%, rgba(222, 122, 68, 0) 78%), #000; }
+[data-theme="philips"] .tile.lit { background: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(222, 122, 68, 0.42), rgba(222, 122, 68, 0.12) 60%, rgba(222, 122, 68, 0) 85%), #000; }

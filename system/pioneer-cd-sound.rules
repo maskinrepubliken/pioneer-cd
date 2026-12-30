@@ -1,0 +1,9 @@
+// /etc/polkit-1/rules.d/50-pioneer-cd-sound.rules: the player (user pi) may
+// restart bluealsa-aplay, which plays a phone's sound, so that a change
+// between stereo and mono takes hold there too. Nothing else of systemd's.
+polkit.addRule(function (action, subject) {
+    if (subject.user == "pi" && action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "bluealsa-aplay.service" && action.lookup("verb") == "restart") {
+        return polkit.Result.YES;
+    }
+});

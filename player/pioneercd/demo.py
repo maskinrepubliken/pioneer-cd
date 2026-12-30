@@ -130,7 +130,7 @@ def main():
     app.cd_album = {"discid": "demo", "title": "Bicycle Beat", "artist": "Bicycle Beat", "year": "2009",
                     "musicbrainz_release": None, "tracks": [
                         {"number": i + 1, "title": t, "artist": "", "start": i * 240.0, "seconds": 240.0}
-                        for i, t in enumerate(["Finns det hip så finns det hopp", "Sexy Bike", "Balkanhunden",
+                        for i, t in enumerate(["Finns det hip så finns det hopp", "Ärliga Åsas Öppna Ängar", "Balkanhunden",
                                                "Swing Easy", "Funky Nassau", "Mahalageasca", "Lajka"])]}
     nets = [{"ssid": "Makerspace", "signal": 72, "secure": True, "saved": True, "active": True},
             {"ssid": "Småhusbyn", "signal": 48, "secure": True, "saved": True, "active": False},

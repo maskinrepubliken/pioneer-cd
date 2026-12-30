@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rest.told .cover { width: 260px; height: 260px; }
 #rest .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; font: 500 22px/1.2 "Jost", var(--font-ui); }
 #rest .what span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#rest .what b { font: 700 32px/1.08 "Jost", var(--font-ui); letter-spacing: 0.03em; text-transform: uppercase; overflow-wrap: anywhere;
+#rest .what b { padding-top: 0.2em; font: 700 32px/1.08 "Jost", var(--font-ui); letter-spacing: 0.03em; text-transform: uppercase; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #rest .what .from { font: 400 11.5px/1.3 "Michroma", var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: #b9aa88; margin-bottom: 4px; }
 #rest .what .of { color: #b9aa88; }
@@ -118,7 +118,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .now .text { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .eyebrow { font: 700 14px/1.2 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ochre);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.now h1 { margin-top: 10px; font: 900 34px/1 var(--font-display); letter-spacing: -0.01em; text-transform: uppercase; overflow-wrap: anywhere;
+.now h1 { margin-top: 4px; padding-top: 0.2em; font: 900 34px/1.06 var(--font-display); letter-spacing: -0.01em; text-transform: uppercase; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .now .by { margin-top: 10px; font: 400 24px/1.2 var(--font-prose); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .now .line { margin-top: 2px; font: italic 400 18px/1.25 var(--font-prose); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .now .foot { margin-top: auto; flex: none; height: 84px; display: flex; flex-direction: column; justify-content: center; }
 .skip { display: flex; align-items: center; gap: 14px; }
 .skip .middle { flex: 1; min-width: 0; }
-.skip .round { width: 60px; height: 60px; font: 400 17px/1 var(--font-mono); color: var(--ink); }
+.skip .round { width: 60px; height: 60px; font: 400 17px/1 var(--font-mono); color: var(--ink); border-color: transparent; }
 .seek { height: 44px; display: flex; align-items: center; touch-action: none; }
 .seek .bar { flex: 1; height: 8px; background: var(--line); pointer-events: none; }
 .seek .bar > span { background: var(--ochre); }

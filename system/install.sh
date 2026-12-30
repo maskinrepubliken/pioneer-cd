@@ -38,6 +38,9 @@ rfkill unblock bluetooth
 sed -i -e 's/^#\?Name = .*/Name = Pioneer CD/' -e 's/^#\?Class = .*/Class = 0x200414/' \
     -e 's/^#\?DiscoverableTimeout = .*/DiscoverableTimeout = 0/' /etc/bluetooth/main.conf
 install -D -m 644 "$REPO/system/bluealsa-sink.conf" /etc/systemd/system/bluealsa.service.d/pioneer-cd.conf
+# A phone's sound follows the player's choice of stereo or mono.
+install -D -m 644 "$REPO/system/bluealsa-aplay.conf" /etc/systemd/system/bluealsa-aplay.service.d/pioneer-cd.conf
+install -m 644 "$REPO/system/pioneer-cd-sound.rules" /etc/polkit-1/rules.d/50-pioneer-cd-sound.rules
 install -m 644 "$REPO/system/pioneer-cd-bt-agent.service" /etc/systemd/system/pioneer-cd-bt-agent.service
 # With no Wi-Fi, the player may bring up a paired phone's internet over Bluetooth.
 install -m 644 "$REPO/system/pioneer-cd-network.rules" /etc/polkit-1/rules.d/50-pioneer-cd-network.rules

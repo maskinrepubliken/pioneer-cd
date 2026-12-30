@@ -142,7 +142,7 @@ function viewHome() {
   const p = state.playing, d = state.cd, b = state.bluetooth;
   const tile = (attr, name, symbol, note, off, on) => off
     ? `<div class="card tile off">${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></div>`
-    : `<button class="card tile${on ? " on" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
+    : `<button class="card tile${on ? " on" : ""}${on && p && !p.paused ? " lit" : ""}" ${attr}>${icon(symbol)}<span class="label">${esc(note)}</span><span class="name">${name}</span></button>`;
   const playing = (id) => p && p.source === id;
   const shown = state.shown;
   const way = (path) => {
@@ -159,7 +159,7 @@ function viewHome() {
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
-  return { key: JSON.stringify([p && [p.source, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
+  return { key: JSON.stringify([p && [p.source, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown]), html };
 }
 
 function viewNow() {
@@ -180,7 +180,7 @@ function viewNow() {
             <button class="round" data-hold="skip" data-every="300" data-args='{"seconds":10}' aria-label="Tio sekunder framåt">+10</button></div>`
         : `<div class="seek"><div class="bar"><span></span></div></div><div class="times"><span id="pos"></span><span id="dur"></span></div>`) : "";
   const repeat = { no: "Upprepa", track: "Låten", list: p.source === "cd" ? "Skivan" : "Listan" }[o.repeat];
-  const html = `<section class="now" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
+  const html = `<section class="now${p.paused ? "" : " lit"}" data-theme="${state.theme === "philips" ? "philips" : "ink"}">
     <div class="left">
       ${cover(p.cover)}
       <div class="transport">
@@ -384,6 +384,10 @@ function viewConfig() {
       ${stepper("volume", { delta: -1 }, { delta: 1 }, `<span${v.muted ? ' class="muted"' : ""}>${v.level}</span>`)}
     </div>
     <div class="card setting">
+      <div class="what"><span class="name">Mono-ljud</span><span class="label">${state.mono ? "Vänster och höger blandas" : "Stereo"}</span></div>
+      <button class="knapp${state.mono ? " on" : ""}" data-do="mono"><i class="hole${state.mono ? " in" : ""}"></i>Mono</button>
+    </div>
+    <div class="card setting">
       <div class="what"><span class="name">Skärmens ljus</span><span class="label">Procent</span></div>
       ${stepper("brightness", { delta: -10 }, { delta: 10 }, state.brightness)}
     </div>
@@ -421,7 +425,7 @@ function viewSettings() {
     <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}</div>
     ${settingsPart === "wifi" ? viewWifi() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme];
+  const key = settingsPart === "wifi" ? [wifi] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 
@@ -682,7 +686,10 @@ for (const name of ["click", "pointerdown"]) window.addEventListener(name, (e) =
   if (Date.now() < swallow && !e.target.closest("#sleep,#rest")) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 let touched = 0;
-document.addEventListener("pointerdown", () => {
+document.addEventListener("pointerdown", (e) => {
+  // Not on the dark or the resting screen: there a touch is the screen's own to answer, and
+  // this one, sent first, woke the page before the resting screen could tell what plays.
+  if (e.target.closest("#sleep,#rest")) return;
   if (Date.now() - touched > 5000) { touched = Date.now(); send("touch"); }
 }, true);
 document.addEventListener("contextmenu", (e) => e.preventDefault());

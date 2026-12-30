@@ -43,12 +43,12 @@ class Settings:
     page shows and the Bluetooth name are also set on the screen (Inställningar), and
     what is set there is kept between boots in a state file."""
     DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10,
-                "bluetooth_boost": 8, "flipped": 0,
+                "bluetooth_boost": 8, "flipped": 0, "mono": 0,
                 "bluetooth_name": "Pioneer Pickup",
                 "sleep_seconds": -1,        # set on the screen; until then, the config's sleep_minutes
                 "show_cd": 1, "show_radio": 1, "show_bluetooth": 1, "show_library": 1}
     SOURCES = ("cd", "radio", "bluetooth", "library")       # what the home page can show or leave out
-    KEPT = ("volume", "brightness", "flipped", "sleep_seconds", "bluetooth_name", "theme") + tuple("show_" + s for s in SOURCES)
+    KEPT = ("volume", "brightness", "flipped", "sleep_seconds", "bluetooth_name", "theme", "mono") + tuple("show_" + s for s in SOURCES)
 
     def __init__(self, path, config=None):
         self.path = path
@@ -172,6 +172,7 @@ class App:
         self.resting = False        # nothing touched for a while, but it plays: the dim screen with the cover
         self.silent_since = None    # resting, since when nothing has played
         self.bt_power()
+        self.sound_out()
         self.ripper = rip.Ripper(self.state_dir, config.get("upload"), self.jf,
                                  playing=lambda: self.playing == "cd" and not self.mpv.props.get("idle-active")
                                  and not self.mpv.props.get("pause"),
@@ -208,7 +209,7 @@ class App:
         return {
             "asleep": self.asleep, "resting": self.resting, "show": self.show, "theme": self.settings["theme"],
             "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
-            "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]),
+            "brightness": self.settings["brightness"], "flipped": bool(self.settings["flipped"]), "mono": bool(self.settings["mono"]),
             "sleep_seconds": self.settings["sleep_seconds"],
             "shown": {s: bool(self.settings["show_" + s]) for s in Settings.SOURCES},
             "playing": self.playing_state(now),
@@ -395,6 +396,33 @@ class App:
         themes = ["paper", "ink", "philips"]
         now = self.settings["theme"]
         self.settings.set("theme", themes[(themes.index(now) + 1) % len(themes) if now in themes else 0])
+
+    def do_mono(self):
+        """Left and right mixed into one, for an amplifier with one channel, or stereo again."""
+        self.settings.set("mono", 0 if self.settings["mono"] else 1)
+        self.sound_out()
+
+    def sound_out(self):
+        """Stereo or mono, as the setting says (system/asound.conf): mpv plays to the
+        one output or the other at once; a phone's sound, which bluealsa-aplay plays,
+        follows when that service has been restarted with the choice in sound.env."""
+        pcm = "pioneer_mono" if self.settings["mono"] else "default"
+        self.mpv.set("audio-device", "alsa/pioneer_mono" if self.settings["mono"] else "alsa")
+        path, line = os.path.join(self.state_dir, "sound.env"), f"PIONEER_PCM={pcm}\n"
+        try:
+            with open(path) as f:
+                if f.read() == line:
+                    return
+        except OSError:
+            if pcm == "default":
+                return                  # never set, and the service's own default is stereo
+        try:
+            with open(path + ".tmp", "w") as f:
+                f.write(line)
+            os.replace(path + ".tmp", path)
+            subprocess.Popen(["systemctl", "restart", "bluealsa-aplay"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            print("sound:", repr(e), flush=True)
 
     def do_flip(self):
         """The picture the other way up, for a screen mounted so: the page turns itself, and the touches with it."""
