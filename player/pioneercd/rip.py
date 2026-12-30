@@ -26,7 +26,6 @@ import signal
 import subprocess
 import threading
 import time
-import urllib.request
 
 from . import cd
 
@@ -135,24 +134,12 @@ class Ripper:
         return True
 
     def _cover(self, album, where):
-        """folder.jpg in the album's folder: ours for the disc, or the Cover Art Archive's; None for none."""
+        """folder.jpg in the album's folder, from the disc's cover (cd.cover); None for none."""
         path = os.path.join(where, "folder.jpg")
         if os.path.exists(path):
             return path
-        ours = os.path.join(os.path.dirname(self.root), "cd", album["discid"] + ".jpg")
-        try:
-            if os.path.exists(ours):
-                with open(ours, "rb") as f:
-                    data = f.read()
-            elif album.get("musicbrainz_release"):
-                url = f"https://coverartarchive.org/release/{album['musicbrainz_release']}/front-500"
-                req = urllib.request.Request(url, headers={"User-Agent": cd.USER_AGENT})
-                with urllib.request.urlopen(req, timeout=15) as r:
-                    data = r.read()
-            else:
-                return None
-        except OSError as e:
-            print("rip: cover:", repr(e), flush=True)
+        data = cd.cover(album, os.path.dirname(self.root))
+        if not data:
             return None
         with open(path, "wb") as f:
             f.write(data)

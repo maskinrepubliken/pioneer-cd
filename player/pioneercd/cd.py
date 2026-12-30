@@ -200,3 +200,30 @@ def album(toc, state, look_up=True):
             "title": names.get("title") or ("CD" if names else "Okänd skiva"), "artist": names.get("artist") or "",
             "year": names.get("year") or "", "source": names.get("source") or "",
             "musicbrainz_release": names.get("musicbrainz_release"), "tracks": tracks}
+
+
+def cover(album, state):
+    """The disc's cover, as JPEG bytes: <state>/cd/<disc id>.jpg (put there by hand, say),
+    or else the front from the Cover Art Archive when MusicBrainz knows the release, which
+    is then kept in that file. None for none."""
+    path = os.path.join(state, "cd", album["discid"] + ".jpg")
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        pass
+    if not album.get("musicbrainz_release"):
+        return None
+    url = f"https://coverartarchive.org/release/{album['musicbrainz_release']}/front-500"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = r.read()
+    except OSError as e:
+        print("cd cover:", repr(e), flush=True)
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+    return data

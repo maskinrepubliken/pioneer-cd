@@ -55,3 +55,11 @@ def now_next(channel, timeout=5):
     url = f"https://api.sr.se/api/v2/scheduledepisodes/rightnow?channelid={channel}&format=json"
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return parse(json.load(r))
+
+
+def image(channel, timeout=5):
+    """An SR channel's picture: (bytes, content type)."""
+    with urllib.request.urlopen(f"https://api.sr.se/api/v2/channels/{channel}?format=json", timeout=timeout) as r:
+        url = json.load(r)["channel"]["image"]
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return r.read(), r.headers.get("Content-Type", "image/jpeg")

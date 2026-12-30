@@ -1,4 +1,4 @@
-# Pioneer CD, /etc/pioneer-cd/config.toml. install.sh copies this file there
+# Pioneer Pickup, /etc/pioneer-cd/config.toml. install.sh copies this file there
 # the first time; restart after a change: sudo systemctl restart pioneer-cd
 
 [player]
@@ -6,11 +6,18 @@
 theme = "paper"
 # The highest the volume goes (0–100; 28 is the level that sounded right),
 # the screen's brightness (%), minutes without a press before the screen
-# goes dark (0: never), and dB more for Bluetooth, which phones send quieter.
+# goes dark (0: never; a touch lights it), and dB more for Bluetooth, which phones send quieter.
 volume_cap = 60
 brightness = 100
 sleep_minutes = 10
 bluetooth_boost = 8
+
+# The screen is a web page the player serves to the browser on the touch
+# screen. Only the Pi itself reaches it; host = "0.0.0.0" lets any device on
+# the network open and steer it (http://<the Pi>:8080/), with no password.
+# [web]
+# host = "127.0.0.1"
+# port = 8080
 
 [upload]
 # Where Spara skivan sends a saved CD: ssh to host with key, which the server

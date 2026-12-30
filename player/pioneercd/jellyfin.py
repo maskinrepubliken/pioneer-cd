@@ -6,6 +6,7 @@ itself, with the same key in its Authorization header.
 """
 import datetime
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -87,6 +88,18 @@ class Jellyfin:
         req = urllib.request.Request(f"{self.url}/Library/Media/Updated", data=body, method="POST",
                                      headers={"Authorization": self.auth, "Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=8).close()
+
+    def image(self, item, width=480):
+        """An album's, an artist's or a playlist's picture: (bytes, content type). None for none."""
+        req = urllib.request.Request(f"{self.url}/Items/{item}/Images/Primary?maxWidth={width}&quality=85",
+                                     headers={"Authorization": self.auth})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return r.read(), r.headers.get("Content-Type", "image/jpeg")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
 
     def stream_url(self, track):
         return f"{self.url}/Audio/{track['Id']}/stream?static=true"

@@ -1,13 +1,17 @@
 #!/bin/sh
-# Installs Pioneer CD on Raspberry Pi OS Lite. Run from the checkout:
+# Installs Pioneer Pickup on Raspberry Pi OS Lite. Run from the checkout:
 #   sudo system/install.sh
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 
-apt-get install -y mpv fonts-ibm-plex python3-spidev python3-smbus2 python3-pil python3-numpy python3-libgpiod \
+apt-get install -y mpv fonts-ibm-plex cage chromium curl \
     bluez-alsa-utils bluez-tools python3-dbus python3-libdiscid cdparanoia ffmpeg
-raspi-config nonint do_spi 0
-raspi-config nonint do_i2c 0
+
+# The touch screen: the player may set its light, and a browser shows the player's page on it.
+install -m 644 "$REPO/system/pioneer-cd-backlight.rules" /etc/udev/rules.d/50-pioneer-cd-backlight.rules
+udevadm control --reload
+udevadm trigger --subsystem-match=backlight --action=add
+install -m 644 "$REPO/system/pioneer-cd-screen.service" /etc/systemd/system/pioneer-cd-screen.service
 
 # The USB sound card is the default output, through the player's own volume
 # control (see the file). An older /etc/asound.conf is kept beside it.
@@ -42,6 +46,6 @@ sed "s|@REPO@|$REPO|" "$REPO/system/pioneer-cd.service" > /etc/systemd/system/pi
 # A power cut right after an install once left every new file empty: write them out now.
 sync
 systemctl daemon-reload
-systemctl enable bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd
-systemctl restart bluetooth bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd
-echo "Pioneer CD runs. Logs: journalctl -u pioneer-cd -f"
+systemctl enable bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd pioneer-cd-screen
+systemctl restart bluetooth bluealsa bluealsa-aplay pioneer-cd-bt-agent pioneer-cd pioneer-cd-screen
+echo "Pioneer Pickup runs. Logs: journalctl -u pioneer-cd -f"

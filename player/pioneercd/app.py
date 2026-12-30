@@ -1,10 +1,12 @@
-"""The screens and what the buttons do on them.
+"""The player behind the touch screen: what plays, and what a touch does.
 
-The app is a stack of screens; the top one gets the joystick. Some buttons
-work the same everywhere: A and B set the volume, A and B together mute,
-holding the middle goes Home, and left goes back. After a while without a
-press the screen goes dark, and the first press only lights it again.
+The screen is a web page (web/, served by web.py) that shows state() and
+sends what is touched to do(). One source plays at a time: the radio, the
+library (Jellyfin) and the CD through mpv, a phone over Bluetooth through
+BlueALSA. After a while without a touch the screen goes dark, and the first
+touch only lights it again.
 """
+import collections
 import datetime
 import json
 import math
@@ -16,13 +18,12 @@ import time
 
 from . import cd, jellyfin, radio, rip
 
-OVERLAY_SECONDS = 2
 TIMER_MINUTES = [0, 10, 20, 30, 50, 60]   # Sovtimer's steps; 0 is off
 FADE_SECONDS = 30                         # the timer's last half minute fades out
 FADE_DB = 40
-OPTIONS_SECONDS = 4
-EMPTY_SECONDS = 3
-WAIT_SECONDS = 0.6                        # silent this long while playing, and the screen says Läser or Laddar                         # how long the tray is shut empty to count as the disc taken out                       # Val goes back to Spelas nu after this long without a press
+EMPTY_SECONDS = 3                         # how long the tray is shut empty to count as the disc taken out
+WAIT_SECONDS = 0.6                        # silent this long while playing, and the screen says Läser or Laddar
+PAIRING_SECONDS = 90                      # how long Blåtand stays visible after the screen last asked for it
 
 
 def clock(seconds):
@@ -32,11 +33,10 @@ def clock(seconds):
 
 # ---------------------------------------------------------------- settings
 
-
 class Settings:
     """What the config's [player] table sets (see config.example.toml), and the
     volume, which is the player's own and kept between boots in a state file."""
-    DEFAULTS = {"volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10, "bluetooth_boost": 8}
+    DEFAULTS = {"theme": "paper", "volume": 28, "volume_cap": 60, "brightness": 100, "sleep_minutes": 10, "bluetooth_boost": 8}
 
     def __init__(self, path, config=None):
         self.path = path
@@ -103,293 +103,18 @@ class Volume:
         self.apply()
 
 
-# ---------------------------------------------------------------- screens
-
-
-class ListScreen:
-    """A list to move through with up and down; the middle (or right) picks."""
-
-    def __init__(self, title, rows, pick=None, verb="välj", root=False):
-        self.title, self.rows, self.pick, self.verb, self.root = title, rows, pick, verb, root
-        self.sel = 0
-
-    def view(self, app):
-        legend = [("●", self.verb), ("▲▼", "bläddra")] if self.root else [("●", self.verb), ("◀", "tillbaka")]
-        n = len(self.rows)
-        return {"kind": "list", "status": (self.title.upper(), f"{self.sel + 1} AV {n}" if n else ""),
-                "rows": [(r.get("num"), r["label"], r.get("value", "")) for r in self.rows],
-                "selected": self.sel, "legend": legend}
-
-    def key(self, app, ev):
-        if ev in ("up", "down") and self.rows:     # round: up from the top is the last row
-            self.sel = (self.sel + (1 if ev == "down" else -1)) % len(self.rows)
-        elif ev in ("up_fast", "down_fast") and self.rows:
-            self.sel = self.jump(1 if ev == "down_fast" else -1)
-        elif ev in ("center", "right") and self.rows and self.pick:
-            self.pick(app, self.rows[self.sel])
-        elif ev == "left" and not self.root:
-            app.back()
-
-
-    def jump(self, step):
-        """The first row of the next (or this, or the previous) letter: held long, up and down go by letters."""
-        letter = lambda i: self.rows[i]["label"][:1].upper()
-        i, here = self.sel, letter(self.sel)
-        if step > 0:
-            while i < len(self.rows) - 1 and letter(i) == here:
-                i += 1
-            return i
-        if i > 0 and letter(i - 1) != here:     # at the top of a letter: go to the one before
-            i -= 1
-            here = letter(i)
-        while i > 0 and letter(i - 1) == here:
-            i -= 1
-        return i
-
-
-class MessageScreen:
-    def __init__(self, status, title, text="", error=False, retry=None):
-        self.status, self.title, self.text, self.error, self.retry = status, title, text, error, retry
-
-    def view(self, app):
-        legend = ([("●", "försök igen")] if self.retry else []) + [("◀", "tillbaka")]
-        return {"kind": "message", "status": (self.status, ""), "title": self.title, "text": self.text,
-                "error": self.error, "legend": legend}
-
-    def key(self, app, ev):
-        if ev == "left":
-            app.back()
-        elif ev == "center" and self.retry:
-            app.back()
-            self.retry(app)
-
-
-class PlayingScreen:
-    """Spelas nu: the queue from Jellyfin (Bibliotek on the screen) in mpv. Up and down change track."""
-
-    def view(self, app):
-        p = app.mpv.props
-        q = app.queue
-        i = p.get("playlist-pos")
-        if not q or i is None or i < 0 or p.get("idle-active"):
-            return {"kind": "message", "status": ("BIBLIOTEK", ""), "title": "Inget spelas",
-                    "legend": [("◀", "tillbaka")]}
-        t = q[min(i, len(q) - 1)]
-        pos, dur = p.get("time-pos") or 0, p.get("duration") or jellyfin.seconds(t)
-        paused = bool(p.get("pause"))
-        return {"kind": "playing", "position": f"{i + 1} av {len(q)}",
-                "title": t.get("Name", ""), "subtitle": jellyfin.artist(t),
-                "progress": pos / dur if dur else None, "times": (clock(pos), clock(dur)), "paused": paused,
-                "legend": [("●", "spela" if paused else "paus"), ("▲▼", "spår"), ("◀", "lista"), ("▶", "val")]}
-
-    def key(self, app, ev):
-        if ev == "center":
-            app.notify("UPPSPELNING", "Spelar" if app.mpv.props.get("pause") else "Pausad")
-            app.mpv.toggle()
-        elif ev in ("up", "down"):
-            app.mpv.step(1 if ev == "down" else -1)
-        elif ev == "right":
-            app.push(OptionsScreen("jellyfin"))
-        elif ev == "left":
-            app.back()
-
-
-class RadioScreen:
-    """Radio: a live channel, P1 to begin with. It never pauses: up and down change
-    channel, and the middle lists the channels to pick one from."""
-
-    def view(self, app):
-        ch = app.channels[app.channel]
-        name = ch["name"]
-        if "id" in ch:                  # Sveriges Radio: the programme, now and next
-            info = app.radio_info.get(ch["id"], {})
-            title, when = info.get("now", (name, ""))
-            nxt = info.get("next")
-        else:                           # another station: the song its stream names
-            song = app.mpv.props.get("media-title") or ""
-            named = song and song not in (ch["url"], ch["url"].rsplit("/", 1)[-1])   # before that, the file
-            title, when, nxt = (song if named else name), "", None
-        return {"kind": "playing", "title": title, "subtitle": f"{name} · {when}" if when else name,
-                "line": f"Nästa {nxt[1]} {nxt[0]}" if nxt else "",
-                "legend": [("●", "kanaler"), ("▲▼", "kanal"), ("◀", "hem"), ("▶", "val")]}
-
-    def key(self, app, ev):
-        if ev == "center":
-            app.push(app.channel_list())
-        elif ev == "right":
-            app.push(OptionsScreen("radio"))
-        elif ev in ("up", "down"):
-            app.play_radio((app.channel + (1 if ev == "down" else -1)) % len(app.channels))
-            app.notify("KANAL", app.channels[app.channel]["name"])
-        elif ev == "left":
-            app.back()
-
-
-class BluetoothScreen:
-    """Blåtand: while it is on the screen, phones can find and pair with Pioneer CD
-    (App.poll_bt sees to it, however the screen is left). Opened by itself
-    when a phone starts to play, it is only Spelas nu, and not visible. With
-    a phone connected it shows what plays there; up and down change track."""
-
-    def __init__(self, pairing=True):
-        self.pairing = pairing
-
-    def view(self, app):
-        st = app.bt.state if app.bt else {}
-        if not st:
-            return {"kind": "message", "status": ("BLÅTAND", "SYNLIG"), "title": "Väntar på telefon",
-                    "text": "Anslut till Pioneer CD.", "legend": [("◀", "stäng av")]}
-        if not st.get("title"):
-            playing = st.get("streaming")
-            return {"kind": "message",
-                    "title": f"Spelar från {st['device']}" if playing else f"{st['device']} är ansluten",
-                    "text": "Telefonen visar inte vad." if playing else "Spela något på telefonen.",
-                    "legend": [("◀", "tillbaka")]}
-        paused = not (st.get("status") == "playing" or st.get("streaming"))
-        dur, pos = st.get("duration") or 0, st.get("position") or 0
-        artist = st.get("artist", "")
-        return {"kind": "playing",
-                "title": st["title"], "subtitle": f"{artist} · {st['device']}" if artist else st["device"],
-                "progress": pos / dur if dur else None, "times": (clock(pos), clock(dur)) if dur else None,
-                "paused": paused,
-                "legend": [("●", "spela" if paused else "paus"), ("▲▼", "spår"), ("◀", "tillbaka"), ("▶", "val")]}
-
-    def key(self, app, ev):
-        st = app.bt.state if app.bt else {}
-        if ev == "center" and st:
-            playing = st.get("status") == "playing" or st.get("streaming")
-            app.notify("UPPSPELNING", "Pausad" if playing else "Spelar")
-            app.bt_control("Pause" if playing else "Play")
-        elif ev == "right" and st:
-            app.push(OptionsScreen("bluetooth"))
-        elif ev in ("up", "down") and st:
-            app.bt_control("Next" if ev == "down" else "Previous")
-        elif ev == "left":
-            app.back()
-
-
-class CdScreen:
-    """CD: the disc's tracks, by number and length; the middle plays one. While
-    the names are being looked up, it says so."""
-
-    def __init__(self):
-        self.list = None
-
-    def view(self, app):
-        album = app.cd_album
-        if app.cd_error:
-            return {"kind": "message", "title": "Fel: skivan gick inte att läsa", "error": True,
-                    "text": "Ta ut den och prova igen.", "legend": [("◀", "tillbaka")]}
-        if not album:
-            return {"kind": "message", "title": "Läser skivan", "text": "Hämtar spårnamnen.",
-                    "legend": [("◀", "tillbaka")]}
-        if not self.list:
-            rows = [{"num": t["number"], "label": t["title"], "value": clock(t["seconds"]), "index": i}
-                    for i, t in enumerate(album["tracks"])]
-            self.list = ListScreen(album["title"], rows, lambda app, r: app.play_cd(r["index"]), verb="spela")
-        return self.list.view(app)
-
-    def key(self, app, ev):
-        if ev == "right" and app.cd_album:
-            app.push(OptionsScreen("cd"))
-        elif self.list:
-            self.list.key(app, ev)
-        elif ev == "left":
-            app.back()
-
-
-class CdPlayingScreen:
-    """Spelas nu for the CD: mpv plays the whole disc, and the track is where
-    in it the time is. Up and down go to the track before or after."""
-
-    def view(self, app):
-        album, p = app.cd_album, app.mpv.props
-        if not album or app.playing != "cd" or p.get("idle-active"):
-            return {"kind": "message", "title": "Inget spelas", "legend": [("◀", "tillbaka")]}
-        i, t = app.cd_track()
-        pos = (p.get("time-pos") or 0) - t["start"]
-        paused = bool(p.get("pause"))
-        return {"kind": "playing", "position": f"{i + 1} av {len(album['tracks'])}",
-                "title": t["title"], "subtitle": t["artist"] or album["title"],
-                "progress": pos / t["seconds"] if t["seconds"] else None,
-                "times": (clock(pos), clock(t["seconds"])), "paused": paused,
-                "legend": [("●", "spela" if paused else "paus"), ("▲▼", "spår"), ("◀", "lista"), ("▶", "val")]}
-
-    def key(self, app, ev):
-        if ev == "center":
-            app.notify("UPPSPELNING", "Spelar" if app.mpv.props.get("pause") else "Pausad")
-            app.mpv.toggle()
-        elif ev in ("up", "down"):
-            i, _ = app.cd_track()
-            app.cd_seek(i + (1 if ev == "down" else -1))
-        elif ev == "right":
-            app.push(OptionsScreen("cd"))
-        elif ev == "left":
-            app.back()
-
-
-class OptionsScreen:
-    """Val, right from Spelas nu: first Minns, which keeps what plays in the
-    inbox (Glöm, once it is there, takes it out), then Blanda and Upprepa for the library's queue, and for every
-    source Sovtimer and Vila. The middle changes a row; a few
-    seconds without a press and it goes back to Spelas nu by itself."""
-    REPEAT = {"no": "av", "track": "låten", "list": "listan"}
-
-    def __init__(self, source):
-        self.source = source
-        self.sel = 0
-
-    def rows(self, app):
-        rows = [("like", "Glöm" if app.liked() else "Minns", "")]
-        if self.source == "jellyfin":
-            rows += [("shuffle", "Blanda", "på" if app.shuffled else "av"),
-                     ("repeat", "Upprepa", self.REPEAT[app.repeat])]
-        elif self.source == "cd":
-            rows += [("repeat", "Upprepa", "skivan" if app.repeat == "list" else "av")]
-        rows += [("timer", "Sovtimer", app.timer_text()), ("sleep", "Vila", "")]
-        if self.source == "cd" and app.cd_album:         # last: it is seldom wanted
-            rows += [("save", "Spara skivan", app.ripper.state_of(app.cd_album["discid"]))]
-        return rows
-
-    def view(self, app):
-        rows = self.rows(app)
-        return {"kind": "list", "rows": [("★" if what == "like" else None, label, value)
-                                         for what, label, value in rows],
-                "selected": self.sel, "legend": [("●", "ändra"), ("◀", "tillbaka")]}
-
-    def key(self, app, ev):
-        rows = self.rows(app)
-        if ev in ("up", "down"):
-            self.sel = (self.sel + (1 if ev == "down" else -1)) % len(rows)
-        elif ev in ("center", "right"):
-            what = rows[self.sel][0]
-            if what == "like":
-                app.forget() if app.liked() else app.like()
-            elif what == "shuffle":
-                app.toggle_shuffle()
-            elif what == "repeat":
-                app.cycle_repeat()
-            elif what == "save":
-                app.save_disc()
-            elif what == "timer":
-                app.cycle_timer()
-            elif what == "sleep":
-                app.back()                  # waking up comes back to Spelas nu
-                app.go_to_sleep()
-        elif ev == "left":
-            app.back()
-
-
 # ---------------------------------------------------------------- the app
 
 
 class App:
-    def __init__(self, config, mpv, volume, settings, bt=None):
-        self.mpv, self.volume, self.settings, self.bt = mpv, volume, settings, bt
+    def __init__(self, config, mpv, volume, settings, bt=None, screen=None):
+        self.mpv, self.volume, self.settings, self.bt, self.screen = mpv, volume, settings, bt, screen
+        self.lock = threading.RLock()   # held by the main loop's tick() and by the web server's calls
         self.bt_polled = 0
         self.bt_shown = False       # whether the adapter is visible and pairable
         self.bt_was_playing = False
         self.bt_tethered = -1e9     # when the phone's internet was last asked for
+        self.pairing_until = 0      # the Blåtand screen is open: visible until then
         self.disc = None            # "audio" or "data" while a disc is in, from cd.watch()
         self.cd_album = None        # the disc's tracks and names, once read
         self.cd_error = False       # the disc could not be read
@@ -400,25 +125,26 @@ class App:
         self.waiting_since = None   # since when mpv waits for the disc or the network
         self.disc_out = False       # the disc was taken out, for tick() to act on
         self.last_disc = None       # the id of the disc put in last
-        self.state = os.path.dirname(settings.path)
+        self.state_dir = os.path.dirname(settings.path)
         jf = config.get("jellyfin", {})
         self.jf = jellyfin.Jellyfin(jf["url"], jf["api_key"], jf.get("user", "")) if jf.get("api_key") else None
         chans = config.get("radio", {}).get("channels")
         self.channels = chans or radio.CHANNELS
         start = config.get("radio", {}).get("start", radio.START)
-        self.radio_start = next((i for i, ch in enumerate(self.channels) if ch["name"] == start), 0)
-        self.playing = None         # "radio", "jellyfin" or None
+        self.channel = next((i for i, ch in enumerate(self.channels) if ch["name"] == start), 0)
+        self.playing = None         # "radio", "jellyfin", "cd" or None: what mpv plays
         self.queue = []
         self.counted = set()        # queue positions already counted as played in Jellyfin
-        self.channel = 0
+        self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
+        self.covers = collections.OrderedDict()  # pictures fetched, by their address on the screen
         self.radio_info = {}
         self.radio_fetched = None
-        self.notice, self.notice_until = None, 0
+        self.show = 0               # goes up when the screen should turn to Spelas nu by itself
         self.now = time.monotonic()
         self.shuffled, self.unshuffled, self.repeat = False, [], "no"
         self.timer_end = None
-        self.inbox = os.path.join(os.path.dirname(settings.path), "inkorg.jsonl")
-        self.likes = set()          # what is in the inbox already, so Val can say sparad
+        self.inbox = os.path.join(self.state_dir, "inkorg.jsonl")
+        self.likes = set()          # what is in the inbox already
         try:
             with open(self.inbox) as f:
                 self.likes = {self._like_key(json.loads(line)) for line in f if line.strip()}
@@ -426,125 +152,264 @@ class App:
             pass
         self.last_press = time.monotonic()
         self.asleep = False
-        self.backlight = settings["brightness"]
-        self.draw = lambda view: None   # set by main: shows a view at once (for "Laddar")
-        self.ripper = rip.Ripper(self.state, config.get("upload"), self.jf,
+        self.ripper = rip.Ripper(self.state_dir, config.get("upload"), self.jf,
                                  playing=lambda: self.playing == "cd" and not self.mpv.props.get("idle-active")
                                  and not self.mpv.props.get("pause"),
                                  disc_id=lambda: self.cd_album["discid"] if self.disc == "audio" and self.cd_album else None)
-        self.stack = [ListScreen("Källa", [], self.pick_source, root=True)]
-        self.refresh_home()
 
-    # navigation
-    def refresh_home(self):
-        rows = [{"label": "Radio", "id": "radio"}, {"label": "Bibliotek", "id": "jellyfin"},
-                {"label": "Blåtand", "id": "bluetooth"}]
-        if self.disc == "audio":
-            saving = self.ripper.state_of(self.cd_album["discid"]) if self.cd_album else ""
-            rows.insert(0, {"label": "CD", "id": "cd",
-                            "value": (f"sparar {saving}" if saving[:1].isdigit() else self.cd_album["title"])
-                            if self.cd_album else "läser"})
+    # ------------------------------------------------------------ what the screen shows
+    def source(self):
+        """What Spelas nu is about: "bluetooth", "radio", "jellyfin", "cd" or None."""
         if self.bt_playing():
-            rows.insert(0, {"label": "Spelas nu", "id": "playing", "value": "Blåtand"})
-        elif self.playing and not self.mpv.props.get("idle-active"):
-            rows.insert(0, {"label": "Spelas nu", "id": "playing",
-                            "value": {"radio": self.channels[self.channel]["name"], "cd": "CD"}.get(
-                                self.playing, "Bibliotek")})
-        home = self.stack[0]
-        if [r["id"] for r in home.rows] != [r["id"] for r in rows]:
-            home.sel = 0
-        home.rows = rows
+            return "bluetooth"
+        if not self.mpv.props.get("idle-active"):
+            return self.playing
+        if self.playing == "radio":         # stopped: still there, to start again
+            return "radio"
+        if self.bt and self.bt.state.get("title"):
+            return "bluetooth"              # a phone, paused
+        return None
 
-    def push(self, screen):
-        self.stack.append(screen)
+    def state(self, now):
+        """All the screen shows, as plain data. The web page draws it and is sent it anew when it changes."""
+        cap = self.settings["volume_cap"]
+        album = self.cd_album
+        disc = None
+        if self.disc == "audio":
+            disc = {"error": self.cd_error, "reading": not album and not self.cd_error}
+            if album:
+                playing = self.source() == "cd"
+                disc.update(title=album["title"], artist=album["artist"], year=album["year"],
+                            cover=f"/cover/cd/{album['discid']}", track=self.cd_track()[0] if playing else None,
+                            saving=self.ripper.state_of(album["discid"]),
+                            tracks=[{"number": t["number"], "title": t["title"], "time": clock(t["seconds"])}
+                                    for t in album["tracks"]])
+        st = self.bt.state if self.bt else {}
+        return {
+            "asleep": self.asleep, "show": self.show, "theme": self.settings["theme"],
+            "volume": {"level": self.volume.level, "muted": self.volume.muted, "cap": cap},
+            "playing": self.playing_state(now),
+            "options": {"shuffle": self.shuffled, "repeat": self.repeat,
+                        "timer": max(1, math.ceil((self.timer_end - now) / 60)) if self.timer_end else 0},
+            "radio": {"channel": self.channel if self.source() == "radio" else None,
+                      "channels": [{"name": ch["name"], "cover": f"/cover/radio/{i}" if "id" in ch else None,
+                                    "now": self.radio_info.get(ch.get("id"), {}).get("now", ("", ""))[0]}
+                                   for i, ch in enumerate(self.channels)]},
+            "cd": disc,
+            "library": bool(self.jf),
+            "bluetooth": {"available": bool(self.bt), "name": self.bt.name if self.bt else "",
+                          "device": st.get("device"), "pairing": self.bt_shown},
+        }
 
-    def back(self):
-        if len(self.stack) > 1:
-            self.stack.pop()
+    def playing_state(self, now):
+        """Spelas nu: None when nothing plays."""
+        source, p = self.source(), self.mpv.props
+        waiting = bool(self.waiting_since and now - self.waiting_since > WAIT_SECONDS)
+        if source == "bluetooth":
+            st = self.bt.state
+            playing = st.get("status") == "playing" or bool(st.get("streaming"))
+            return {"source": "bluetooth", "label": st.get("device", ""), "cover": None,
+                    "title": st.get("title") or (f"Spelar från {st.get('device')}" if playing else "Ansluten"),
+                    "subtitle": st.get("artist") or ("" if st.get("title") else
+                                                     ("Telefonen visar inte vad." if playing else "Spela något på telefonen.")),
+                    "position": round(st.get("position") or 0), "duration": round(st.get("duration") or 0),
+                    "paused": not playing, "liked": self.liked(), "can": ["step"]}
+        if source == "radio":
+            ch = self.channels[self.channel]
+            name, line = ch["name"], ""
+            if "id" in ch:                  # Sveriges Radio: the programme, now and next
+                info = self.radio_info.get(ch["id"], {})
+                title, when = info.get("now", (name, ""))
+                if info.get("next"):
+                    line = f"Nästa {info['next'][1]} {info['next'][0]}"
+            else:                           # another station: the song its stream names
+                song = p.get("media-title") or ""
+                named = song and song not in (ch["url"], ch["url"].rsplit("/", 1)[-1])   # before that, the file
+                title, when = (song if named else name), ""
+            return {"source": "radio", "label": name, "title": title, "subtitle": when, "line": line,
+                    "cover": f"/cover/radio/{self.channel}" if "id" in ch else None, "position": 0, "duration": 0,
+                    "paused": bool(p.get("idle-active")), "waiting": waiting, "liked": self.liked(),
+                    "live": True, "can": ["step"]}
+        if source == "jellyfin":
+            i = p.get("playlist-pos")
+            if not self.queue or i is None or i < 0:
+                return None
+            t = self.queue[min(i, len(self.queue) - 1)]
+            return {"source": "library", "label": f"{i + 1} av {len(self.queue)}", "title": t.get("Name", ""),
+                    "subtitle": jellyfin.artist(t), "line": t.get("Album") or "",
+                    "cover": f"/cover/library/{t.get('AlbumId') or t['Id']}",
+                    "position": round(p.get("time-pos") or 0), "duration": round(p.get("duration") or jellyfin.seconds(t)),
+                    "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
+                    "can": ["step", "seek", "shuffle", "repeat"]}
+        if source == "cd" and self.cd_album:
+            album = self.cd_album
+            i, t = self.cd_track()
+            return {"source": "cd", "label": f"{i + 1} av {len(album['tracks'])}", "title": t["title"],
+                    "subtitle": t["artist"] or album["artist"], "line": album["title"],
+                    "cover": f"/cover/cd/{album['discid']}",
+                    "position": max(0, round((p.get("time-pos") or 0) - t["start"])), "duration": round(t["seconds"]),
+                    "paused": bool(p.get("pause")), "waiting": waiting, "liked": self.liked(),
+                    "can": ["step", "seek", "repeat"]}
+        return None
 
-    def pick_source(self, app, row):
-        kind = row["id"]
-        if kind == "playing":
-            if self.bt_playing():
-                self.push(BluetoothScreen(pairing=False))
-            else:
-                self.push({"radio": RadioScreen, "cd": CdPlayingScreen}.get(self.playing, PlayingScreen)())
-        elif kind == "radio":
-            # Straight to the start channel (P1); up and down change channel from there.
-            if self.playing != "radio" or self.mpv.props.get("idle-active"):
-                self.play_radio(self.radio_start)
-            self.push(RadioScreen())
-        elif kind == "jellyfin":
-            self.open_jellyfin()
-        elif kind == "cd":
-            self.push(CdScreen())
-        elif kind == "bluetooth":
-            if self.bt:
-                self.push(BluetoothScreen())
-            else:
-                self.push(MessageScreen("BLÅTAND", "Fel: Bluetooth saknas", error=True))
-
-    # jellyfin
-    def load(self, status, fetch, then):
-        """Shows Laddar, fetches, and passes the answer on; an error gets its own screen."""
-        self.draw({"kind": "message", "status": (status, ""), "title": "Laddar"})
-        try:
-            result = fetch()
-        except Exception as e:  # network, HTTP or JSON: all mean the same to the listener
-            print("jellyfin:", repr(e), flush=True)
-            self.push(MessageScreen(status, "Fel: servern svarar inte", "Jellyfin gick inte att nå.", error=True,
-                                    retry=lambda app: app.load(status, fetch, then)))
+    # ------------------------------------------------------------ what a touch does
+    def do(self, action, args, now):
+        """One touch on the screen: {"action": "radio", "index": 3} and the like.
+        Asleep, any touch only lights the screen."""
+        self.now = now
+        if self.asleep:
+            self.wake(now)
             return
-        then(result)
+        self.last_press = now
+        if action.startswith("_") or not hasattr(self, "do_" + action):
+            raise ValueError(f"okänd handling: {action}")
+        getattr(self, "do_" + action)(**args)
 
-    def open_jellyfin(self):
-        if not self.jf:
-            self.push(MessageScreen("BIBLIOTEK", "Inte inställd", "Jellyfins API-nyckel saknas."))
-            return
-        rows = [{"label": "Spellistor", "id": "playlists"}, {"label": "Förslag", "id": "suggestions"},
-                {"label": "Album", "id": "albums"}, {"label": "Artister", "id": "artists"}]
-        self.push(ListScreen("Bibliotek", rows, lambda app, r: app.open_library(r["id"])))
+    def do_touch(self):
+        pass                                # the screen was touched somewhere: it stays lit
 
-    def open_library(self, kind):
-        if kind == "albums":
-            self.load("ALBUM", self.jf.albums, lambda items: self.push(self.album_list("Album", items)))
-        elif kind == "artists":
-            self.load("ARTISTER", self.jf.artists, lambda items: self.push(ListScreen(
-                "Artister", [{"label": a["Name"], "item": a} for a in items],
-                lambda app, r: app.load("ARTIST", lambda: app.jf.albums(r["item"]["Id"]),
-                                        lambda albums: app.push(app.album_list(r["label"], albums))))))
-        elif kind == "playlists":
-            self.load("SPELLISTOR", self.jf.playlists, lambda items: self.push(ListScreen(
-                "Spellistor", [{"label": p["Name"], "item": p} for p in items], self.open_tracks)))
-        elif kind == "suggestions":
-            rows = [{"label": "Ofta spelade", "fetch": self.jf.most_played},
-                    {"label": "Nyligen spelade", "fetch": self.jf.recently_played},
-                    {"label": "Nyinkommet", "fetch": self.jf.recently_added, "albums": True}]
-            self.push(ListScreen("Förslag", rows, lambda app, r: app.load(
-                r["label"].upper(), r["fetch"],
-                lambda items: app.push(app.album_list(r["label"], items) if r.get("albums")
-                                       else app.track_list(r["label"], items, False)))))
+    def do_toggle(self):
+        """Play and pause. The radio is live and never pauses: it stops, and starts where the broadcast is."""
+        source = self.source()
+        if source == "bluetooth":
+            self.bt_control("Pause" if self.bt_playing() else "Play")
+        elif source == "radio":
+            if self.mpv.props.get("idle-active"):
+                self.play_radio(self.channel)
+            else:
+                self.mpv.stop()
+        elif source:
+            self.mpv.toggle()
 
-    def album_list(self, title, albums):
-        rows = [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""), "item": a} for a in albums]
-        return ListScreen(title, rows, self.open_tracks, verb="öppna")
+    def do_step(self, delta):
+        """The track, or the channel, after (1) or before (-1)."""
+        delta = 1 if int(delta) > 0 else -1
+        source = self.source()
+        if source == "bluetooth":
+            self.bt_control("Next" if delta > 0 else "Previous")
+        elif source == "radio":
+            self.play_radio((self.channel + delta) % len(self.channels))
+        elif source == "cd":
+            self.cd_seek(self.cd_track()[0] + delta)
+        elif source == "jellyfin":
+            self.mpv.step(delta)
 
-    def track_list(self, title, tracks, album=True):
-        """An album's tracks by number and length; other lists (playlists, suggestions) by artist."""
-        if album and all(t.get("IndexNumber") for t in tracks):
+    def do_seek(self, fraction):
+        """To a place in the track, 0 to 1."""
+        fraction = max(0.0, min(1.0, float(fraction)))
+        source = self.source()
+        if source == "cd":
+            _, t = self.cd_track()
+            self.mpv.command("seek", t["start"] + fraction * max(0, t["seconds"] - 1), "absolute")
+        elif source == "jellyfin":
+            self.mpv.command("seek", fraction * 100, "absolute-percent")
+
+    def do_volume(self, level=None, delta=0):
+        level = self.volume.level + int(delta) if level is None else int(level)
+        self.volume.set(level, self.settings["volume_cap"])
+        self.settings.set("volume", self.volume.level)
+
+    def do_mute(self):
+        self.volume.toggle_mute()
+
+    def do_radio(self, index):
+        self.play_radio(int(index) % len(self.channels))
+
+    def do_cd(self, index):
+        if self.cd_album:
+            self.play_cd(int(index) % len(self.cd_album["tracks"]))
+
+    def do_play(self, list, index):
+        """A track of one of the library's lists the screen has asked for."""
+        tracks = self.lists.get(list)
+        if tracks:
+            self.play_tracks(tracks, int(index) % len(tracks))
+
+    def do_like(self):
+        self.forget() if self.liked() else self.like()
+
+    def do_shuffle(self):
+        self.toggle_shuffle()
+
+    def do_repeat(self):
+        self.cycle_repeat()
+
+    def do_timer(self):
+        self.cycle_timer()
+
+    def do_sleep(self):
+        self.go_to_sleep()
+
+    def do_save(self):
+        if self.cd_album:
+            self.ripper.start(self.cd_album)
+
+    def do_pairing(self, on=True):
+        """The Blåtand screen is open (asked again every half minute while it is), or was left."""
+        self.pairing_until = self.now + PAIRING_SECONDS if on else 0
+
+    # ------------------------------------------------------------ the library
+    def library(self, kind, item=None):
+        """Rows for the screen from Jellyfin. A list of tracks is kept, by the name it
+        is returned with, for do_play. Called without the lock: it waits for the network."""
+        jf = self.jf
+        thumb = lambda i: f"/cover/library/{i}?w=120"
+        if kind in ("albums", "added", "artist"):
+            items = jf.recently_added() if kind == "added" else jf.albums(item)
+            return {"rows": [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""),
+                              "sub": a.get("AlbumArtist") or "", "open": f"album/{a['Id']}", "cover": thumb(a["Id"])}
+                             for a in items]}
+        if kind == "artists":
+            return {"rows": [{"label": a["Name"], "open": f"artist/{a['Id']}", "cover": thumb(a["Id"])}
+                             for a in jf.artists()]}
+        if kind == "playlists":
+            return {"rows": [{"label": p["Name"], "open": f"playlist/{p['Id']}", "cover": thumb(p["Id"])}
+                             for p in jf.playlists()]}
+        if kind in ("album", "playlist"):
+            tracks = jf.tracks({"Id": item, "Type": "Playlist" if kind == "playlist" else "MusicAlbum"})
+        elif kind in ("most", "recent"):
+            tracks = jf.most_played() if kind == "most" else jf.recently_played()
+        else:
+            raise ValueError(f"okänd lista: {kind}")
+        key = f"{kind}/{item}" if item else kind
+        with self.lock:
+            self.lists[key] = tracks
+            self.lists.move_to_end(key)
+            while len(self.lists) > 8:
+                self.lists.popitem(last=False)
+        # An album's tracks by number and length; other lists (playlists, suggestions) by artist.
+        if kind == "album" and all(t.get("IndexNumber") for t in tracks):
             rows = [{"num": t["IndexNumber"], "label": t.get("Name", ""), "value": clock(jellyfin.seconds(t))}
                     for t in tracks]
         else:
-            rows = [{"label": t.get("Name", ""), "value": jellyfin.artist(t)} for t in tracks]
-        for i, row in enumerate(rows):
-            row["index"] = i
-        return ListScreen(title, rows, lambda app, r: app.play_tracks(tracks, r["index"]), verb="spela")
+            rows = [{"label": t.get("Name", ""), "sub": jellyfin.artist(t), "value": clock(jellyfin.seconds(t)),
+                     "cover": thumb(t.get("AlbumId") or t["Id"])} for t in tracks]
+        return {"rows": rows, "play": key}
 
-    def open_tracks(self, app, row):
-        item = row["item"]
-        album = item.get("Type") != "Playlist"
-        self.load(item["Name"].upper(), lambda: self.jf.tracks(item),
-                  lambda tracks: self.push(self.track_list(item["Name"], tracks, album)))
+    def cover(self, kind, item, width=480):
+        """A picture for the screen: (bytes, content type), or None. An album's or a
+        playlist's from Jellyfin, the disc's, or an SR channel's. Called without the lock."""
+        key = (kind, item, width)
+        if key in self.covers:
+            return self.covers[key]
+        found = None
+        try:
+            if kind == "library" and self.jf:
+                found = self.jf.image(item, width)
+            elif kind == "radio":
+                found = radio.image(self.channels[int(item)]["id"])
+            elif kind == "cd":
+                album = self.cd_album
+                data = cd.cover(album, self.state_dir) if album and album["discid"] == item else None
+                found = (data, "image/jpeg") if data else None
+        except Exception as e:      # no picture, no network: the screen draws its own
+            print("cover:", kind, item, repr(e), flush=True)
+            return None             # not kept: asked again next time
+        with self.lock:
+            self.covers[key] = found
+            while len(self.covers) > 200:
+                self.covers.popitem(last=False)
+        return found
 
     def play_tracks(self, tracks, start):
         self.pause_phone()
@@ -554,9 +419,8 @@ class App:
         self.playing = "jellyfin"
         self.mpv.play([self.jf.stream_url(t) for t in tracks], start,
                       headers=[f"Authorization: {self.jf.auth}"])
-        self.push(PlayingScreen())
 
-    # Val: Minns, shuffle, repeat, the sleep timer
+    # ------------------------------------------------------------ Minns, shuffle, repeat, the sleep timer
     def now_playing(self):
         """All there is to say about what plays now, for the inbox: {} when nothing does."""
         p = self.mpv.props
@@ -608,7 +472,6 @@ class App:
         """Saves what plays, with when, as one JSON line in the inbox."""
         item = self.now_playing()
         if not item:
-            self.notify("INKORG", "Inget spelas")
             return
         item = {"liked": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                 **{k: v for k, v in item.items() if v not in (None, "")}}
@@ -618,7 +481,6 @@ class App:
             f.flush()
             os.fsync(f.fileno())
         self.likes.add(self._like_key(item))
-        self.notify("MINNS", "", star="filled")
 
     def forget(self):
         """Takes what plays out of the inbox again: the file is written beside and renamed over."""
@@ -635,7 +497,6 @@ class App:
             os.fsync(f.fileno())
         os.replace(self.inbox + ".tmp", self.inbox)
         self.likes.discard(key)
-        self.notify("GLÖMS", "", star="empty")
     def reorder(self, tracks):
         """Puts tracks in mpv's playlist around the track that plays, which plays on."""
         i = self.mpv.props.get("playlist-pos")
@@ -652,6 +513,7 @@ class App:
         self.queue = tracks
         self.counted = set()
 
+
     def toggle_shuffle(self):
         if self.playing != "jellyfin" or not self.queue:
             return
@@ -664,20 +526,15 @@ class App:
             random.shuffle(rest)
             self.reorder([self.queue[i]] + rest)
         self.shuffled = not self.shuffled
-        self.notify("BLANDA", "Blandar", strike=not self.shuffled)
 
     def cycle_repeat(self):
         if self.playing == "cd":            # the disc is one file to mpv: again from the start, or not
             self.repeat = "no" if self.repeat == "list" else "list"
             self.mpv.set("loop-file", "inf" if self.repeat == "list" else "no")
-            self.notify("UPPREPA SKIVAN" if self.repeat == "list" else "UPPREPA", "Upprepar",
-                        strike=self.repeat == "no")
             return
         self.repeat = {"no": "track", "track": "list", "list": "no"}[self.repeat]
         self.mpv.set("loop-file", "inf" if self.repeat == "track" else "no")
         self.mpv.set("loop-playlist", "inf" if self.repeat == "list" else "no")
-        self.notify({"no": "UPPREPA", "track": "UPPREPA LÅTEN", "list": "UPPREPA LISTAN"}[self.repeat],
-                    "Upprepar", strike=self.repeat == "no")
 
     def cycle_timer(self):
         minutes = round((self.timer_end - self.now) / 60) if self.timer_end else 0
@@ -686,12 +543,7 @@ class App:
         if self.volume.fade:
             self.volume.fade = 0
             self.volume.apply()
-        self.notify("SOVTIMER", f"{nxt} min" if nxt else "Sover", mono=bool(nxt), strike=not nxt)
 
-    def timer_text(self):
-        if not self.timer_end:
-            return "av"
-        return f"{max(1, math.ceil((self.timer_end - self.now) / 60))} min"
 
     def run_timer(self, now):
         """The last half minute fades out; at the end everything stops and the screen sleeps."""
@@ -727,8 +579,7 @@ class App:
                     print("jellyfin played:", repr(e), flush=True)
             threading.Thread(target=run, daemon=True).start()
 
-    # radio
-    # the CD
+    # ------------------------------------------------------------ the CD
     def disc_changed(self, disc):
         """From cd.watch(): a disc in reads its tracks in the background, which is
         quick, so a disc put in can start at once; the names follow when found.
@@ -748,7 +599,7 @@ class App:
             def run():
                 try:
                     toc = cd.read_toc()
-                    self.cd_album = cd.album(toc, self.state, look_up=False)
+                    self.cd_album = cd.album(toc, self.state_dir, look_up=False)
                 except Exception as e:
                     print("cd:", repr(e), flush=True)
                     self.cd_error = True
@@ -760,7 +611,7 @@ class App:
                     self.disc_put_in = discid
                 self.last_disc, self.disc_emptied = discid, False
                 try:
-                    named = cd.album(toc, self.state)
+                    named = cd.album(toc, self.state_dir)
                 except Exception as e:
                     print("cd names:", repr(e), flush=True)
                     return
@@ -770,37 +621,19 @@ class App:
         else:
             self.disc_out = True            # for tick(): from the main loop, not this thread
 
-    def save_disc(self):
-        """Spara skivan: saves the disc in the background while it does not play, then sends it on."""
-        album = self.cd_album
-        if not album:
-            return
-        if self.ripper.done(album["discid"]):
-            self.notify("SKIVAN", "Sparad")
-        elif self.ripper.start(album):
-            playing = self.ripper.playing()
-            self.notify("SPARAR SKIVAN", "Väntar" if playing else "Startar")
-        else:
-            self.notify("SPARAR SKIVAN", self.ripper.state_of(album["discid"]) or "Pågår")
-
     def disc_taken_out(self):
-        """Stops the disc if it played, and closes the CD screens, whichever was open."""
+        """Stops the disc if it played."""
         self.disc_out = False
         if self.playing == "cd":
             self.mpv.stop()
             self.playing = None
-        for i, screen in enumerate(self.stack):
-            if isinstance(screen, (CdScreen, CdPlayingScreen)) or (
-                    isinstance(screen, OptionsScreen) and screen.source == "cd"):
-                del self.stack[max(1, i):]
-                break
 
     def disc_in(self, now):
-        """A disc put in plays from its first track, with the screen lit."""
+        """A disc put in plays from its first track, with the screen lit and on Spelas nu."""
         self.disc_put_in = None
         self.wake(now)
-        del self.stack[1:]
         self.play_cd(0)
+        self.show += 1
 
     def cd_track(self):
         """The track playing, by where in the disc the time is: (index, track)."""
@@ -820,23 +653,6 @@ class App:
         self.repeat = "no"
         self.mpv.set("loop-file", "no")
         self.mpv.load("cdda://" + cd.DEVICE, self.cd_album["tracks"][index]["start"])
-        self.push(CdPlayingScreen())
-
-    def channel_list(self):
-        """All the channels, with what is on each SR channel; picking one plays it and goes back."""
-        rows = []
-        for i, ch in enumerate(self.channels):
-            now = self.radio_info.get(ch.get("id"), {}).get("now", ("", ""))[0] if "id" in ch else ""
-            rows.append({"label": ch["name"], "value": now, "index": i})
-
-        def pick(app, row):
-            if row["index"] != app.channel or app.mpv.props.get("idle-active"):
-                app.play_radio(row["index"])
-            app.back()
-        screen = ListScreen("Kanaler", rows, pick, verb="spela")
-        screen.sel = self.channel
-        return screen
-
     def play_radio(self, index):
         self.pause_phone()
         self.channel = index
@@ -876,9 +692,8 @@ class App:
     def poll_bt(self, now):
         if not self.bt:
             return
-        # Visible only while Blåtand is on the screen: left, Home, or the screen asleep all end it.
-        top = self.stack[-1]
-        show = isinstance(top, BluetoothScreen) and top.pairing and not self.asleep
+        # Visible only while the Blåtand screen is open, and the screen awake.
+        show = now < self.pairing_until and not self.asleep
         if show != self.bt_shown:
             try:
                 self.bt.visible(show)
@@ -901,54 +716,26 @@ class App:
         self.bt_was_playing = playing
         if playing and not self.mpv.props.get("idle-active"):
             self.mpv.stop()
-        if playing and not was and not isinstance(self.stack[-1], BluetoothScreen):
-            # The phone started: show it, Spelas nu for Blåtand, and light the screen if it slept.
-            del self.stack[1:]
-            self.push(BluetoothScreen(pairing=False))
+        if playing and not was:
+            # The phone started: Spelas nu, and light the screen if it slept.
+            self.show += 1
             self.wake(now)
         boost = self.settings["bluetooth_boost"] if playing else 0
         if boost != self.volume.boost:
             self.volume.boost = boost
             self.volume.apply()
 
-    # buttons, settings, the clock
-    def notify(self, label, value, mono=False, legend=None, star=False, strike=False):
-        """A notice for a moment. Off is never the word Av: it is the on word, struck through."""
-        self.notice = {"label": label, "value": value, "mono": mono, "legend": legend, "star": star,
-                       "strike": strike}
-        self.notice_until = self.now + OVERLAY_SECONDS
-
+    # ------------------------------------------------------------ the screen's light, the clock
     def go_to_sleep(self):
         self.asleep = True
-        self.backlight = 0
+        if self.screen:
+            self.screen.light(0)
 
     def wake(self, now):
         self.last_press = now
+        if self.asleep and self.screen:
+            self.screen.light(self.settings["brightness"])
         self.asleep = False
-        self.backlight = self.settings["brightness"]
-
-    def handle(self, ev, now):
-        self.now = now
-        if self.asleep:
-            self.wake(now)
-            return
-        self.last_press = now
-        if ev in ("vol_up", "vol_down"):
-            self.volume.set(self.volume.level + (1 if ev == "vol_up" else -1), self.settings["volume_cap"])
-            self.settings.set("volume", self.volume.level)
-            self.notify_volume()
-        elif ev == "mute":
-            self.volume.toggle_mute()
-            self.notify_volume()
-        elif ev == "home":
-            del self.stack[1:]
-        else:
-            self.stack[-1].key(self, ev)
-
-    def notify_volume(self):
-        muted = self.volume.muted
-        self.notify("VOLYM", "Tyst" if muted else str(self.volume.level), mono=not muted,
-                    legend=[("A", "upp"), ("B", "ner"), ("A+B", "tyst")])
 
     def tick(self, now):
         self.now = now
@@ -961,30 +748,11 @@ class App:
             self.disc_taken_out()
         if self.disc_put_in:
             self.disc_in(now)
-        if isinstance(self.stack[-1], OptionsScreen) and now - self.last_press > OPTIONS_SECONDS:
-            self.back()
         minutes = self.settings["sleep_minutes"]
         if minutes and not self.asleep and now - self.last_press > minutes * 60:
-            self.asleep = True
-            self.backlight = 0
+            self.go_to_sleep()
         if self.radio_fetched is None or now - self.radio_fetched > 60:
             self.radio_fetched = now
             self.fetch_radio()
         self.count_play()
         self.poll_bt(now)
-        self.refresh_home()
-
-    def view(self, now):
-        if self.asleep:
-            return {"kind": "off"}
-        v = self.stack[-1].view(self)
-        if now < self.notice_until:
-            v["notice"] = self.notice
-        elif self.waiting_since and now - self.waiting_since > WAIT_SECONDS and v["kind"] == "playing":
-            # The drive reads (long at the start, a moment between tracks) or the network loads.
-            dots = "." * (1 + int(now * 2) % 3)
-            label, word = {"cd": ("CD", "Läser"), "radio": ("RADIO", "Laddar")}.get(self.playing, ("BIBLIOTEK", "Laddar"))
-            v["notice"] = {"label": label, "value": word + dots.ljust(3)}
-        if self.timer_end and v["kind"] == "playing" and v.get("times") and not v.get("paused"):
-            v["position"] = f"sover {self.timer_text()}"
-        return v

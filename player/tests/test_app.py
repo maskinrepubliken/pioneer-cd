@@ -1,0 +1,73 @@
+"""The player behind the screen, with the demo's made-up mpv, volume and library."""
+import time
+
+from pioneercd import demo
+from pioneercd.app import App, Settings
+
+
+def player(tmp_path):
+    app = App({}, demo.Mpv(), demo.Volume(28), Settings(str(tmp_path / "settings.json")), demo.Phone())
+    app.jf = demo.Jellyfin()
+    app.fetch_radio = lambda: None
+    return app
+
+
+def test_nothing_plays_at_start(tmp_path):
+    assert player(tmp_path).state(0)["playing"] is None
+
+
+def test_radio_stops_and_starts_but_never_pauses(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 3}, 1)
+    assert app.state(1)["playing"]["label"] == "P1" and not app.state(1)["playing"]["paused"]
+    app.do("toggle", {}, 2)
+    assert app.mpv.props["idle-active"] and app.state(2)["playing"]["paused"]
+    app.do("toggle", {}, 3)
+    assert not app.state(3)["playing"]["paused"]
+
+
+def test_step_on_the_radio_changes_channel_round(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 0}, 1)
+    app.do("step", {"delta": -1}, 2)
+    assert app.channel == len(app.channels) - 1
+
+
+def test_a_library_list_is_played_by_its_name(tmp_path):
+    app = player(tmp_path)
+    page = app.library("album", "a0")
+    assert page["rows"][0] == {"num": 1, "label": "Come Together", "value": "3:00"}
+    app.do("play", {"list": page["play"], "index": 2}, 1)
+    playing = app.state(1)["playing"]
+    assert (playing["source"], playing["label"], playing["title"]) == ("library", "3 av 8", "Maxwell's Silver Hammer")
+
+
+def test_minns_and_forget(tmp_path):
+    app = player(tmp_path)
+    app.do("radio", {"index": 3}, 1)
+    app.do("like", {}, 2)
+    assert app.state(2)["playing"]["liked"] and (tmp_path / "inkorg.jsonl").read_text().count("\n") == 1
+    app.do("like", {}, 3)
+    assert not app.state(3)["playing"]["liked"] and (tmp_path / "inkorg.jsonl").read_text() == ""
+
+
+def test_volume_stops_at_the_cap(tmp_path):
+    app = player(tmp_path)
+    app.do("volume", {"level": 99}, 1)
+    assert app.volume.level == 60
+
+
+def test_asleep_the_first_touch_only_wakes(tmp_path):
+    app = player(tmp_path)
+    app.do("sleep", {}, 1)
+    app.do("radio", {"index": 0}, 2)
+    assert not app.asleep and app.state(2)["playing"] is None
+
+
+def test_unknown_action_is_refused(tmp_path):
+    app = player(tmp_path)
+    try:
+        app.do("lock", {}, time.monotonic())
+    except ValueError:
+        return
+    assert False

@@ -1,18 +1,17 @@
-"""Pioneer CD: python3 -m pioneercd
+"""Pioneer Pickup: python3 -m pioneercd
 
 Reads /etc/pioneer-cd/config.toml (see config.example.toml), keeps its own
 settings in $STATE_DIRECTORY (systemd's StateDirectory) and mpv's socket in
-$RUNTIME_DIRECTORY.
+$RUNTIME_DIRECTORY. The screen is a web page: see web.py.
 """
 import os
 import time
 import tomllib
 
-from . import cd, ui
+from . import cd, web
 from .app import App, Settings, Volume
-from .hw import Board
-from .keys import Keys
 from .mpv import Mpv
+from .screen import Screen
 
 CONFIG = os.environ.get("PIONEERCD_CONFIG", "/etc/pioneer-cd/config.toml")
 
@@ -26,11 +25,9 @@ def main():
     state = os.environ.get("STATE_DIRECTORY", os.path.expanduser("~/.local/state/pioneer-cd"))
     run = os.environ.get("RUNTIME_DIRECTORY", "/tmp")
 
-    ui.theme(config.get("player", {}).get("theme", "paper"))
-    board = Board()
-    board.show(ui.render({"kind": "start"}))
     settings = Settings(os.path.join(state, "settings.json"), config.get("player"))
-    board.backlight(settings["brightness"])
+    screen = Screen()
+    screen.light(settings["brightness"])
     volume = Volume(min(settings["volume"], settings["volume_cap"]))
     try:
         from .bluetooth import Bluetooth
@@ -39,25 +36,14 @@ def main():
     except Exception as e:          # no adapter, or BlueZ not running: Blåtand says so
         print("bluetooth:", repr(e), flush=True)
         bt = None
-    app = App(config, Mpv(os.path.join(run, "mpv.sock")), volume, settings, bt)
-    app.draw = lambda view: board.show(ui.render(view))
+    app = App(config, Mpv(os.path.join(run, "mpv.sock")), volume, settings, bt, screen)
     cd.watch(app.disc_changed)
-    keys = Keys()
-    shown, backlight = None, settings["brightness"]
+    served = config.get("web", {})
+    web.serve(app, served.get("host", "127.0.0.1"), served.get("port", 8080))
     while True:
-        now = time.monotonic()
-        for ev in keys.feed(board.pressed(), now):
-            app.handle(ev, now)
-        app.tick(now)
-        if app.backlight != backlight:
-            backlight = app.backlight
-            board.backlight(backlight)
-        img = ui.render(app.view(now))
-        data = img.tobytes()
-        if data != shown:
-            board.show(img)
-            shown = data
-        time.sleep(0.03)
+        with app.lock:
+            app.tick(time.monotonic())
+        time.sleep(0.1)
 
 
 if __name__ == "__main__":
