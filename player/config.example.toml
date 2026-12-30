@@ -21,8 +21,14 @@ bluetooth_boost = 8
 # host = "127.0.0.1"
 # port = 8080
 
+# The library on a disk of the player's own, for where there is no network: a
+# USB disk labelled PICKUP, which install.sh mounts at /mnt/pickup. A sync
+# (the Synk page) copies Jellyfin's music to it.
+# [disk]
+# path = "/mnt/pickup/pioneer-pickup"
+
 [upload]
-# Where Spara skivan sends a saved CD: ssh to host with key, which the server
+# Where a sync sends the CDs saved with Spara skivan: ssh to host with key, which the server
 # lets do one thing only, unpack a tar into its Pioneer CD folder (folder,
 # for Jellyfin to read in). Without host the CDs stay on the Pi.
 #   On the server, in ~/.ssh/authorized_keys:

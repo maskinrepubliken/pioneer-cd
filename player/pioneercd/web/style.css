@@ -30,6 +30,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .round:active { background: var(--paper-hover); color: var(--ink); }
 .round.on { background: var(--ochre); border-color: var(--ochre); color: var(--on-ochre); }
 .round.off { color: var(--line-strong); border-color: var(--line); }
+/* no internet: an empty hole at the settings button's shoulder (a filled one would say there is) */
+.round.offline::after { content: ""; position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--paper); border: 2px solid var(--alarm); }
 /* what plays: its picture in the ring; a ring of ink with air around it while its page shows */
 .round.art { overflow: hidden; }
 .round.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
@@ -260,3 +263,8 @@ i.hole.in { background: currentColor; }
 .key.accent { font: 600 19px/1 var(--font-ui); letter-spacing: 0; }
 .key[disabled] { background: var(--paper-sunken); border-color: var(--line); color: var(--ink-faint); }
 .key .icon { font-size: 26px; }
+
+/* Synk: how far, under its words */
+.setting.sync .bar { margin-top: 8px; height: 6px; }
+.setting.sync .bar > span { background: var(--ochre); }
+.setting .what .label { white-space: normal; }

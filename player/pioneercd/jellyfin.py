@@ -25,11 +25,11 @@ class Jellyfin:
         return (f'MediaBrowser Client="Pioneer CD", Device="Pioneer CD", DeviceId="{DEVICE_ID}", '
                 f'Version="1", Token="{self.key}"')
 
-    def get(self, path, method="GET", **params):
+    def get(self, path, method="GET", timeout=8, **params):
         query = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
         req = urllib.request.Request(f"{self.url}{path}?{query}", headers={"Authorization": self.auth},
                                      method=method)
-        with urllib.request.urlopen(req, timeout=8) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r) if method == "GET" else None
 
     def uid(self):
@@ -70,11 +70,42 @@ class Jellyfin:
         return self._items(IncludeItemTypes="MusicAlbum", SortBy="DateCreated", SortOrder="Descending",
                            Limit=limit, Fields="ProductionYear")
 
-    def mark_played(self, track):
-        """Counts a play. Without datePlayed Jellyfin only sets Played, and a track
-        already played keeps its count and its date: with it, the count goes up."""
-        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.get(f"/UserPlayedItems/{track['Id']}", method="POST", userId=self.uid(), datePlayed=now)
+    def mark_played(self, track, when=None):
+        """Counts a play, now or at when (an ISO time in UTC, for a play counted while there
+        was no network). Without datePlayed Jellyfin only sets Played, and a track already
+        played keeps its count and its date: with it, the count goes up."""
+        when = when or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.get(f"/UserPlayedItems/{track['Id']}", method="POST", userId=self.uid(), datePlayed=when)
+
+    # For a copy of the library on a disk (disk.py): everything, and a track's file.
+    def all_tracks(self, told=lambda n: None):
+        """Every track, with its file's kind and size, asked for five hundred at a time."""
+        tracks, start = [], 0
+        while True:
+            told(len(tracks))
+            page = self.get("/Items", timeout=90, userId=self.uid(), Recursive="true", IncludeItemTypes="Audio",
+                            Fields="MediaSources,DateCreated", SortBy="SortName", StartIndex=start, Limit=500)
+            tracks += page["Items"]
+            start += len(page["Items"])
+            if not page["Items"] or start >= page.get("TotalRecordCount", 0):
+                return tracks
+
+    def all_albums(self):
+        return self.get("/Items", timeout=90, userId=self.uid(), Recursive="true", IncludeItemTypes="MusicAlbum",
+                        Fields="ProductionYear,DateCreated", SortBy="SortName")["Items"]
+
+    def open(self, track):
+        """The track's file as the server has it, to read from."""
+        req = urllib.request.Request(self.stream_url(track), headers={"Authorization": self.auth})
+        return urllib.request.urlopen(req, timeout=60)
+
+    def reachable(self):
+        """Whether the server answers, asked quickly."""
+        try:
+            with urllib.request.urlopen(f"{self.url}/System/Info/Public", timeout=4):
+                return True
+        except OSError:
+            return False
 
     def tracks(self, item):
         if item.get("Type") == "Playlist":

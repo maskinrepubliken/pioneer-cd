@@ -5,11 +5,13 @@ and library, on any computer: open http://127.0.0.1:8080/ in a browser
 800×480 big. For working on the page, and for seeing it before building.
 """
 import hashlib
+import io
+import os
 import sys
 import tempfile
 import time
 
-from . import system, web, wifi
+from . import disk, system, web, wifi
 from .app import App, Settings
 
 
@@ -107,6 +109,12 @@ class Jellyfin:
                 for i, s in enumerate(SONGS)]
 
     most_played = recently_played = lambda self: self.tracks({"Id": "a0"})
+    # for a sync to a disk: everything, and a track's file (a thousand bytes of nothing)
+    all_albums = lambda self: self._albums()
+    all_tracks = lambda self, told=None: [{**t, "MediaSources": [{"Container": "mp3", "Size": 1000}]}
+                                          for a in self._albums() for t in self.tracks(a)]
+    open = lambda self, track: io.BytesIO(bytes(1000))
+    reachable = lambda self: True
     artist_tracks = lambda self, artist: [t for a in self.albums(artist) for t in self.tracks(a)]
     image = lambda self, item, width=480: picture(item)
     stream_url = lambda self, track: track["Id"]
@@ -130,6 +138,11 @@ def main():
                                                      164: {"now": ("P3 Musik", "12:00–14:00")}})
     app.cover = lambda kind, item, width=480: picture(f"{kind}{item}")
     app.cache_dir = f"{state}/cache"
+    app.server = True
+    # A folder stands in for the disk: synced or not, as on the Pi.
+    app.disk = disk.Disk(f"{state}/disk", app.jf, app.cover, app.before_sync)
+    app.disk.extra = app.ripper.local_albums
+    os.makedirs(app.disk.path)
     app.disc = "audio"
     app.cd_album = {"discid": "demo", "title": "Bicycle Beat", "artist": "Bicycle Beat", "year": "2009",
                     "musicbrainz_release": None, "tracks": [

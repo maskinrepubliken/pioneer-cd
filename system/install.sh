@@ -60,6 +60,19 @@ install -d -m 700 -o pi -g pi /var/lib/pioneer-cd/ssh
 [ -f /var/lib/pioneer-cd/ssh/id_ed25519 ] || \
     sudo -u pi ssh-keygen -q -t ed25519 -N "" -C "pioneer-cd upload" -f /var/lib/pioneer-cd/ssh/id_ed25519
 
+# The library's own disk, for where there is no network (player/pioneercd/disk.py): a
+# USB disk with an ext4 file system labelled PICKUP is mounted at /mnt/pickup when it
+# is there (nofail: the Pi starts without it), and the player has a folder on it.
+#   To make one: sudo mkfs.ext4 -L PICKUP /dev/sdX1   (everything on it is lost)
+mkdir -p /mnt/pickup
+if ! grep -q "LABEL=PICKUP" /etc/fstab; then
+    cp /etc/fstab "/etc/fstab.bak-$(date +%F)"
+    echo "LABEL=PICKUP /mnt/pickup ext4 noatime,nofail,x-systemd.automount,x-systemd.device-timeout=5s 0 2" >> /etc/fstab
+    systemctl daemon-reload
+    systemctl start mnt-pickup.automount || true
+fi
+[ -e /dev/disk/by-label/PICKUP ] && install -d -o pi -g pi /mnt/pickup/pioneer-pickup || true
+
 install -d -m 755 /etc/pioneer-cd
 if [ ! -s /etc/pioneer-cd/config.toml ]; then
     install -m 640 -g pi "$REPO/player/config.example.toml" /etc/pioneer-cd/config.toml

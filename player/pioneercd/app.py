@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 
-from . import cd, jellyfin, radio, rip, wifi
+from . import cd, disk, jellyfin, radio, rip, wifi
 
 TIMER_MINUTES = [0, 10, 20, 30, 50, 60]   # Sovtimer's steps; 0 is off
 SLEEP_SECONDS = [12, 36, 60, 120, 300, 600, 900, 1800, 3600, 0]   # the steps for when the screen goes dark by itself; 0 is never
@@ -181,7 +181,10 @@ class App:
         self.counted = set()        # queue positions already counted as played in Jellyfin
         self.lists = collections.OrderedDict()   # the library's track lists the screen last asked for, to play from
         self.online = True          # whether there is a way out to the internet, as last looked
+        self.server = False         # whether Jellyfin answers, as last asked (watch_server)
         self.net_checked = self.net_scanned = 0
+        self.waiting_plays = os.path.join(self.state_dir, "plays-waiting.jsonl")   # counted with no server, to send
+        self.disk_told = (0, None)  # when the disk was last summed up for the screen, and the sum
         self.kept = {}              # the library's lists as fetched: key -> {"at", "page", "tracks"}
         self.fetching = set()       # the lists being asked for anew in the background
         self.cache_dir = os.path.join(self.state_dir, "cache")
@@ -204,10 +207,15 @@ class App:
         self.silent_since = None    # resting, since when nothing has played
         self.bt_power()
         self.sound_out()
+        self.cd_toc = None          # the disc's table of contents, as read: kept with a saved disc
         self.ripper = rip.Ripper(self.state_dir, config.get("upload"), self.jf,
                                  playing=lambda: self.playing == "cd" and not self.mpv.props.get("idle-active")
                                  and not self.mpv.props.get("pause"),
                                  disc_id=lambda: self.cd_album["discid"] if self.disc == "audio" and self.cd_album else None)
+        # The library on a disk of our own, for where there is no network (disk.py).
+        self.disk = disk.Disk(config.get("disk", {}).get("path", "/mnt/pickup/pioneer-pickup"), self.jf,
+                              self.cover, self.before_sync)
+        self.disk.extra = self.ripper.local_albums
 
     # ------------------------------------------------------------ what the screen shows
     def source(self):
@@ -251,10 +259,27 @@ class App:
                                     "now": self.radio_info.get(ch.get("id"), {}).get("now", ("", ""))[0]}
                                    for i, ch in enumerate(self.channels)]},
             "cd": disc, "drive": self.disc if self.on("cd") else None,
-            "library": bool(self.jf),
+            # The library can be had from the disk, or from the server when it answers.
+            "library": self.disk.ready() or bool(self.jf and self.server), "server": self.server,
+            "disk": self.disk_summary(now), "sync": self.sync_state(),
             "bluetooth": {"available": bool(self.bt), "name": self.settings["bluetooth_name"],
                           "device": st.get("device"), "pairing": self.bt_shown},
         }
+
+    def disk_summary(self, now):
+        """The disk, summed up for the screen: every other second, as it counts thousands of files."""
+        if now - self.disk_told[0] > 2 or self.disk_told[1] is None:
+            self.disk_told = (now, self.disk.summary())
+        return self.disk_told[1]
+
+    def sync_state(self):
+        """How a sync goes, and what waits to be sent: plays counted and discs saved with no server."""
+        try:
+            with open(self.waiting_plays) as f:
+                plays = sum(1 for line in f if line.strip())
+        except OSError:
+            plays = 0
+        return {**self.disk.status, "plays": plays, "discs": len(self.ripper.waiting())}
 
     def playing_state(self, now):
         """Spelas nu: None when nothing plays."""
@@ -498,7 +523,7 @@ class App:
         if kind == "artist":
             if not self.on("library"):
                 raise ValueError("avstängd: library")
-            found = self.jf.artist_tracks(item)
+            found = self.disk.items("artist_tracks", item) if self.disk.ready() else self.jf.artist_tracks(item)
         else:
             found = self.lists[self.library(kind, item)["play"]]
         with self.lock:
@@ -545,7 +570,7 @@ class App:
 
     def do_save(self):
         if self.cd_album:
-            self.ripper.start(self.cd_album)
+            self.ripper.start(self.cd_album, self.cd_toc)
 
     def do_pairing(self, on=True):
         """The Blåtand screen is open (asked again every half minute while it is), or was left."""
@@ -562,6 +587,8 @@ class App:
         key = f"{kind}/{item}" if item else kind
         if key != safe_name(key):
             raise ValueError(f"okänd lista: {key}")
+        if self.disk.ready():       # the disk's library: the same with a network and without
+            return self._page(kind, key, self.disk.items(kind, item))
         with self.lock:
             kept = self.kept.get(key)
         if kept is None:
@@ -573,7 +600,7 @@ class App:
             if kept.get("tracks") is not None:
                 self._remember(key, kept["tracks"])
             old = time.time() - kept["at"] > (LIST_SECONDS_QUICK if kind in ("most", "recent", "added") else LIST_SECONDS)
-            if old and key not in self.fetching:
+            if old and self.server and key not in self.fetching:
                 self.fetching.add(key)
                 threading.Thread(target=self._refresh, args=(kind, item, key), daemon=True).start()
         return kept["page"]
@@ -600,44 +627,53 @@ class App:
         except (OSError, ValueError):
             return None
 
+    def _page(self, kind, key, items):
+        """The screen's rows of a list of Jellyfin's items (albums, artists, playlists or
+        tracks, from the server or from the disk's index). A list of tracks is remembered
+        by its name, for do_play."""
+        # A row has a picture only where there is one: of sixteen hundred artists a
+        # dozen have, and the screen asked for all the others' in vain.
+        pictured = lambda x: bool((x.get("ImageTags") or {}).get("Primary"))
+        thumb = lambda x: f"/cover/library/{x['Id']}?w=120" if pictured(x) else None
+        if kind in ("albums", "added", "artist"):
+            return {"rows": [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""),
+                             "sub": a.get("AlbumArtist") or "", "open": f"album/{a['Id']}", "cover": thumb(a)}
+                            for a in items]}
+        if kind == "artists":
+            return {"rows": [{"label": a["Name"], "open": f"artist/{a['Id']}", "cover": thumb(a)} for a in items]}
+        if kind == "playlists":
+            return {"rows": [{"label": p["Name"], "open": f"playlist/{p['Id']}", "cover": thumb(p)} for p in items]}
+        # An album's tracks by number and length; other lists (playlists, suggestions) by artist.
+        if kind == "album" and all(t.get("IndexNumber") for t in items):
+            rows = [{"num": t["IndexNumber"], "label": t.get("Name", ""), "value": clock(jellyfin.seconds(t))}
+                    for t in items]
+        else:
+            rows = [{"label": t.get("Name", ""), "sub": jellyfin.artist(t), "value": clock(jellyfin.seconds(t)),
+                     "cover": f"/cover/library/{t['AlbumId']}?w=120" if t.get("AlbumPrimaryImageTag") and t.get("AlbumId")
+                     else thumb(t)} for t in items]
+        with self.lock:
+            self._remember(key, items)
+        return {"rows": rows, "play": key}
+
     def _fetch(self, kind, item, key):
         """Asks Jellyfin for a list, makes the screen's rows of it, and keeps both."""
         jf = self.jf
-        # A row has a picture only where Jellyfin has one: of sixteen hundred artists a
-        # dozen do, and the screen asked for all the others' in vain.
-        pictured = lambda x: bool((x.get("ImageTags") or {}).get("Primary"))
-        thumb = lambda x: f"/cover/library/{x['Id']}?w=120" if pictured(x) else None
         tracks = None
         if kind in ("albums", "added", "artist"):
             items = jf.recently_added() if kind == "added" else jf.albums(item)
-            page = {"rows": [{"label": a["Name"], "value": str(a.get("ProductionYear") or ""),
-                              "sub": a.get("AlbumArtist") or "", "open": f"album/{a['Id']}", "cover": thumb(a)}
-                             for a in items]}
         elif kind == "artists":
-            page = {"rows": [{"label": a["Name"], "open": f"artist/{a['Id']}", "cover": thumb(a)} for a in jf.artists()]}
+            items = jf.artists()
         elif kind == "playlists":
-            page = {"rows": [{"label": p["Name"], "open": f"playlist/{p['Id']}", "cover": thumb(p)} for p in jf.playlists()]}
+            items = jf.playlists()
+        elif kind in ("album", "playlist"):
+            items = tracks = jf.tracks({"Id": item, "Type": "Playlist" if kind == "playlist" else "MusicAlbum"})
+        elif kind in ("most", "recent"):
+            items = tracks = jf.most_played() if kind == "most" else jf.recently_played()
         else:
-            if kind in ("album", "playlist"):
-                tracks = jf.tracks({"Id": item, "Type": "Playlist" if kind == "playlist" else "MusicAlbum"})
-            elif kind in ("most", "recent"):
-                tracks = jf.most_played() if kind == "most" else jf.recently_played()
-            else:
-                raise ValueError(f"okänd lista: {kind}")
-            # An album's tracks by number and length; other lists (playlists, suggestions) by artist.
-            if kind == "album" and all(t.get("IndexNumber") for t in tracks):
-                rows = [{"num": t["IndexNumber"], "label": t.get("Name", ""), "value": clock(jellyfin.seconds(t))}
-                        for t in tracks]
-            else:
-                rows = [{"label": t.get("Name", ""), "sub": jellyfin.artist(t), "value": clock(jellyfin.seconds(t)),
-                         "cover": f"/cover/library/{t['AlbumId']}?w=120" if t.get("AlbumPrimaryImageTag") and t.get("AlbumId")
-                         else thumb(t)} for t in tracks]
-            page = {"rows": rows, "play": key}
-        kept = {"at": time.time(), "page": page, "tracks": tracks}
+            raise ValueError(f"okänd lista: {kind}")
+        kept = {"at": time.time(), "page": self._page(kind, key, items), "tracks": tracks}
         with self.lock:
             self.kept[key] = kept
-            if tracks is not None:
-                self._remember(key, tracks)
         try:
             path = os.path.join(self.cache_dir, "lists", key.replace("/", "_") + ".json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -654,7 +690,8 @@ class App:
         every half hour, which also finds what is new."""
         def run():
             while True:
-                if self.jf and self.on("library"):
+                # Not with a disk: a sync has fetched it all, and the lists are the disk's own.
+                if self.jf and self.server and self.on("library") and not self.disk.ready():
                     for kind in ("playlists", "albums", "artists", "added", "most", "recent"):
                         try:
                             page = self._fetch(kind, None, kind)["page"]
@@ -666,14 +703,76 @@ class App:
                                 kind_, item = row["cover"].split("?")[0].split("/")[2:4]
                                 self.cover(kind_, item, 120)
                                 time.sleep(0.02)
-                time.sleep(1800)
+                time.sleep(1800 if self.server else 30)
         threading.Thread(target=run, daemon=True).start()
+
+    def watch_server(self):
+        """In the background: whether Jellyfin answers, asked every quarter of a minute. When
+        it does again, the plays counted without it are sent."""
+        def run():
+            while True:
+                was, self.server = self.server, bool(self.jf) and wifi.online() and self.jf.reachable()
+                if self.server and (not was or os.path.exists(self.waiting_plays)):
+                    self.send_plays()
+                time.sleep(15)
+        threading.Thread(target=run, daemon=True).start()
+
+    def send_plays(self):
+        """Tells Jellyfin of the plays counted while it could not be reached, each with its time."""
+        try:
+            with open(self.waiting_plays) as f:
+                lines = [json.loads(line) for line in f if line.strip()]
+        except (OSError, ValueError):
+            return
+        left = []
+        for play in lines:
+            try:
+                if not left:
+                    self.jf.mark_played({"Id": play["id"]}, play["when"])
+                else:
+                    left.append(play)
+            except Exception as e:
+                print("jellyfin played:", repr(e), flush=True)
+                left.append(play)
+        with self.lock:
+            if left:
+                with open(self.waiting_plays + ".tmp", "w") as f:
+                    f.writelines(json.dumps(p) + "\n" for p in left)
+                os.replace(self.waiting_plays + ".tmp", self.waiting_plays)
+            else:
+                os.remove(self.waiting_plays)
+
+    def before_sync(self, say):
+        """What a sync does first, towards the server: the plays, then the discs saved here,
+        each named anew if it was saved with no network, and sent."""
+        say("Skickar spelningar")
+        self.send_plays()
+        waiting = self.ripper.waiting()
+        for n, discid in enumerate(waiting):
+            say("Skickar skivor", n, len(waiting))
+            try:
+                self.ripper.name(discid, self.state_dir)
+                self.ripper.send(discid)
+            except Exception as e:
+                print("rip: send:", discid, repr(e), flush=True)
+
+    def do_sync(self, what="start"):
+        """The Synk page: "check" tells what a sync would fetch, "start" does it, "stop" ends it."""
+        if what == "stop":
+            self.disk.stop.set()
+        elif what == "check":
+            self.disk.check()
+        else:
+            self.disk.start()
 
     def cover(self, kind, item, width=480):
         """A picture for the screen: (bytes, content type), or None. An album's, a
         playlist's or an artist's from Jellyfin, the disc's, or an SR channel's. Kept on the
         Pi's card, so each is fetched once; that there is none is kept too, for a week.
         Called without the lock."""
+        if kind == "library" and str(item).startswith("cd-"):       # a disc saved here: its own folder.jpg
+            data = self.ripper.cover_of(str(item)[3:])
+            return (data, "image/jpeg") if data else None
         name = safe_name(f"{item}-{int(width)}")
         path = os.path.join(self.cache_dir, "covers", safe_name(kind), name)
         try:
@@ -687,6 +786,8 @@ class App:
                 return None
         except OSError:
             pass
+        if kind != "cd" and not (self.server if kind == "library" else self.online):
+            return None             # no network: nothing to ask, and nothing learnt to keep
         found = None
         try:
             if kind == "library" and self.jf:
@@ -718,8 +819,12 @@ class App:
         self.queue = tracks
         self.counted = set()
         self.playing = "jellyfin"
-        self.mpv.play([self.jf.stream_url(t) for t in tracks], start,
-                      headers=[f"Authorization: {self.jf.auth}"])
+        self.mpv.play([self.url_of(t) for t in tracks], start,
+                      headers=[f"Authorization: {self.jf.auth}"] if self.jf else [])
+
+    def url_of(self, track):
+        """Where a track is played from: its file on the disk if it is there, else the server."""
+        return self.disk.file(track) or (self.jf.stream_url(track) if self.jf and track.get("Id") else "")
 
     # ------------------------------------------------------------ Minns, shuffle, repeat, the sleep timer
     def now_playing(self):
@@ -807,7 +912,7 @@ class App:
         self.mpv.command("playlist-clear")              # all but the one that plays
         for t in tracks:
             if t is not current:
-                self.mpv.command("loadfile", self.jf.stream_url(t), "append")
+                self.mpv.command("loadfile", self.url_of(t), "append")
         k = tracks.index(current)
         if k:
             self.mpv.command("playlist-move", 0, k + 1)
@@ -864,7 +969,8 @@ class App:
             self.go_to_sleep()
 
     def count_play(self):
-        """Half a track, or four minutes of it, counts as a play in Jellyfin, as in its own apps."""
+        """Half a track, or four minutes of it, counts as a play, as in Jellyfin's own apps.
+        Counted on the disk at once; told to Jellyfin now, or when it next answers."""
         p = self.mpv.props
         i, pos, dur = p.get("playlist-pos"), p.get("time-pos") or 0, p.get("duration") or 0
         if self.playing != "jellyfin" or i is None or not 0 <= i < len(self.queue) or i in self.counted:
@@ -872,12 +978,19 @@ class App:
         if dur and pos >= min(240, dur / 2):
             self.counted.add(i)
             track = self.queue[i]
+            when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.disk.played(track, when)
+            if not self.jf or str(track.get("Id", "")).startswith("cd-"):
+                return              # a disc saved here: Jellyfin does not know it yet
 
             def run():
                 try:
-                    self.jf.mark_played(track)
-                except Exception as e:
-                    print("jellyfin played:", repr(e), flush=True)
+                    if not self.server:
+                        raise OSError("no server")
+                    self.jf.mark_played(track, when)
+                except Exception:
+                    with self.lock, open(self.waiting_plays, "a") as f:
+                        f.write(json.dumps({"id": track["Id"], "when": when}) + "\n")
             threading.Thread(target=run, daemon=True).start()
 
     # ------------------------------------------------------------ the CD
@@ -899,7 +1012,7 @@ class App:
         if disc == "audio":
             def run():
                 try:
-                    toc = cd.read_toc()
+                    toc = self.cd_toc = cd.read_toc()
                     self.cd_album = cd.album(toc, self.state_dir, look_up=False)
                 except Exception as e:
                     print("cd:", repr(e), flush=True)
@@ -1070,7 +1183,7 @@ class App:
             self.silent_since = None if self.sounding() else (self.silent_since or now)
             if self.silent_since and now - self.silent_since > REST_GRACE:
                 self.go_to_sleep()
-        if self.on("radio") and (self.radio_fetched is None or now - self.radio_fetched > 60):
+        if self.on("radio") and self.online and (self.radio_fetched is None or now - self.radio_fetched > 60):
             self.radio_fetched = now
             self.fetch_radio()
         self.count_play()

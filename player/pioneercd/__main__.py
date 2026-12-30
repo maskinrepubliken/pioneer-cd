@@ -38,6 +38,7 @@ def main():
         bt = None
     app = App(config, Mpv(os.path.join(run, "mpv.sock")), volume, settings, bt, screen)
     cd.watch(app.disc_changed)
+    app.watch_server()
     app.warm()
     served = config.get("web", {})
     web.serve(app, served.get("host", "127.0.0.1"), served.get("port", 8080))

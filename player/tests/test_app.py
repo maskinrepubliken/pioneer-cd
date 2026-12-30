@@ -162,3 +162,60 @@ def test_the_way_in_is_told_back(tmp_path):
     page = app.library("album", "a0")
     app.do("play", {"list": page["play"], "index": 0, "title": "Abbey Road", "via": "albums"}, 1)
     assert app.state(1)["playing"]["via"] == "albums"
+
+
+def synced(tmp_path):
+    """A player with a disk (a folder), synced from the made-up library."""
+    from pioneercd import disk
+    app = player(tmp_path)
+    app.server = True
+    app.disk = disk.Disk(str(tmp_path / "disk"), app.jf, None, app.before_sync)
+    app.disk.extra = app.ripper.local_albums
+    (tmp_path / "disk").mkdir()
+    app.disk.start()
+    for _ in range(200):
+        if not app.disk.status["running"]:
+            break
+        time.sleep(0.05)
+    assert not app.disk.status["error"] and not app.disk.status["running"]
+    return app
+
+
+def test_a_sync_copies_the_library_to_the_disk(tmp_path):
+    app = synced(tmp_path)
+    sums = app.disk.summary()
+    assert sums["tracks"] == sums["have"] > 0 and app.disk.ready()
+    assert app.disk.status["checked"]["tracks"] == 0
+
+
+def test_with_no_server_the_library_is_the_disks(tmp_path):
+    app = synced(tmp_path)
+    app.server, app.jf = False, None            # no network, no Jellyfin at all
+    albums = app.library("albums")["rows"]
+    assert any(r["label"] == "Abbey Road" for r in albums)
+    road = next(r for r in albums if r["label"] == "Abbey Road")
+    page = app.library("album", road["open"].split("/")[1])
+    assert page["rows"][0]["label"] == "Come Together"
+    app.do("play", {"list": page["play"], "index": 0}, 1)
+    assert app.state(1)["playing"]["title"] == "Come Together"
+    assert app.mpv.urls[0].startswith(str(tmp_path / "disk"))       # played from its file on the disk
+
+
+def test_a_play_with_no_server_waits_and_is_sent_later(tmp_path):
+    app = synced(tmp_path)
+    app.server = False
+    page = app.library("album", "a0")
+    app.do("play", {"list": page["play"], "index": 0}, 1)
+    app.mpv.props.update({"time-pos": 200, "duration": 215})
+    app.count_play()
+    for _ in range(100):
+        if app.sync_state()["plays"]:
+            break
+        time.sleep(0.02)
+    assert app.sync_state()["plays"] == 1
+    assert [r["label"] for r in app.library("recent")["rows"]][:1] == ["Come Together"]
+    sent = []
+    app.jf.mark_played = lambda track, when=None: sent.append((track["Id"], when))
+    app.server = True
+    app.send_plays()
+    assert len(sent) == 1 and sent[0][1] and app.sync_state()["plays"] == 0

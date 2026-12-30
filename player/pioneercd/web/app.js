@@ -38,6 +38,7 @@ const PATHS = {
   eject: '<path d="M6 14l6-8 6 8z"/><path d="M6 18.500h12"/>',
   shift: '<path d="M12 4l7 8h-4v7H9v-7H5z"/>',
   erase: '<path d="M8 6h12v12H8l-5-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',
+  sync: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
 };
 const icon = (name, filled) => `<svg class="icon" viewBox="0 0 24 24"${filled ? ' style="fill:currentColor"' : ""}>${PATHS[name]}</svg>`;
@@ -134,7 +135,8 @@ const mainIcon = (p) => (p.paused ? "play" : p.live ? "stop" : "pause");
 // ---------------------------------------------------------------- the column at the left
 
 // Back (home, when that is where back goes; held, it always goes home), with
-// the settings under it on the home page; then what plays: its picture, which
+// the settings under it on the home page (marked when there is no internet) and,
+// while the server answers, Synk; then what plays: its picture, which
 // At the foot what plays: its picture, which opens Spelas nu, and pause or
 // play (not on Spelas nu itself, which has both), and under them the power button.
 function rail() {
@@ -146,7 +148,8 @@ function rail() {
   return `
     <div class="group">
       <button class="round${atHome ? " on" : ""}" id="back" aria-label="${trail.length <= 2 ? "Hem" : "Tillbaka"}">${icon(trail.length <= 2 ? "home" : "back")}</button>
-      ${atHome ? `<button class="round" data-go="settings" aria-label="Inställningar">${icon("gear")}</button>` : ""}
+      ${atHome ? `<button class="round${state.online ? "" : " offline"}" data-go="settings" aria-label="${state.online ? "Inställningar" : "Inställningar: inget internet"}">${icon("gear")}</button>` : ""}
+      ${atHome && state.server ? `<button class="round${state.sync.running ? " on" : ""}" data-go="sync" aria-label="Synk">${icon("sync")}</button>` : ""}
     </div>
     <div class="group">
       ${now ? "" : p ? `<button class="round art" data-go="now" aria-label="Spelas nu">${icon("vinyl")}${p.cover ? `<img src="${esc(picture(p.cover))}?w=120" alt="" onerror="this.remove()">` : ""}</button>
@@ -173,7 +176,7 @@ function viewHome() {
   const shown = state.shown;
   const way = (path) => {
     const [, name, , label] = WAYS.find((w) => w[0] === path);
-    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, path, state.library ? label : "Inte inställt", !state.library, playing("library") && p.via === path);
+    return shown.library && tile(`data-open="${path}" data-title="${esc(name)}"`, name, path, state.library ? label : state.online ? "Inte inställt" : "Inget internet", !state.library, playing("library") && p.via === path);
   };
   const tiles = [
     // With no disc in, a touch on CD opens the tray at once.
@@ -181,11 +184,11 @@ function viewHome() {
       : state.drive === "open" ? "Luckan öppen" : state.drive ? "Ingen skiva" : "Ingen läsare", !state.drive, playing("cd")),
     way("most"), way("recent"), way("albums"), way("artists"), way("playlists"), way("added"),
     shown.bluetooth && tile('data-go="bluetooth"', "Blåtand", "bluetooth", b.available ? (b.device || "") : "Saknas", !b.available, playing("bluetooth")),
-    shown.radio && tile('data-go="radio"', "Radio", "radio", playing("radio") ? state.radio.channels[state.radio.channel].name : "", false, playing("radio")),
+    shown.radio && tile('data-go="radio"', "Radio", "radio", !state.online ? "Inget internet" : playing("radio") ? state.radio.channels[state.radio.channel].name : "", !state.online, playing("radio")),
   ].filter(Boolean);
   const html = tiles.length ? `<div class="home">${tiles.join("")}</div>`
     : message("Hemskärmen är tom", "Välj vad som ska visas under Inställningar, Konfiguration.");
-  return { key: JSON.stringify([p && [p.source, p.via, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, shown, state.theme]), html };
+  return { key: JSON.stringify([p && [p.source, p.via, p.paused, state.radio.channel], d && d.title, state.drive, b, state.library, state.online, shown, state.theme]), html };
 }
 
 function viewNow() {
@@ -273,7 +276,8 @@ function viewCd() {
   if (d.error) return { key: "error", html: message("Skivan gick inte att läsa", "Fel: ta ut den och prova igen.", `<button class="knapp" data-do="eject">${icon("eject")}Mata ut</button>`, true) };
   if (d.reading) return { key: "reading", html: message("Läser skivan", "Hämtar spårnamnen.") };
   const saving = d.saving;
-  const save = saving === "sparad" ? `<button class="knapp" disabled>Sparad</button>`
+  const save = saving === "skickad" ? `<button class="knapp" disabled>Sparad och skickad</button>`
+    : saving === "sparad" ? `<button class="knapp" disabled>Sparad</button>`
     : saving === "fel" ? `<button class="knapp" data-do="save">Fel: spara igen</button>`
       : saving ? `<button class="knapp" disabled>Sparar: ${esc(saving)}</button>`
         : `<button class="knapp primar" data-do="save">Spara skivan</button>`;
@@ -493,6 +497,55 @@ function viewConfig() {
   </div></div>`;
 }
 
+// Synk: the library on the player's own disk, and bringing it up to date. A
+// sync sends what waits here (plays counted and discs saved with no network)
+// and fetches what is new on the server. It is asked first what it would
+// fetch, and how much: over a phone's network that matters.
+const size = (bytes) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace(".", ",")} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+const when = (t) => t ? new Date(t * 1000).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+function viewSync() {
+  const d = state.disk, s = state.sync;
+  const head = `<div class="head"><div class="titles"><h2>Synk</h2></div></div>`;
+  if (!d.there) {
+    return { key: "nodisk", html: `<div class="page">${head}${message("Ingen disk", "Anslut disken som heter PICKUP, så kan biblioteket kopieras dit.")}</div>` };
+  }
+  const waits = [s.discs ? `${s.discs} ${s.discs === 1 ? "skiva" : "skivor"} att skicka` : "", s.plays ? `${s.plays} spelningar att räkna` : ""].filter(Boolean).join(" · ");
+  const c = s.checked;
+  let word, button;
+  if (s.running) {
+    const part = s.bytes_total ? `${size(s.bytes)} av ${size(s.bytes_total)}` : s.total ? `${s.done} av ${s.total}` : s.done ? `${s.done}` : "";
+    word = [s.phase, part].filter(Boolean).join(" · ");
+    button = `<button class="knapp" data-do="sync" data-args='{"what":"stop"}'>Avbryt</button>`;
+  } else if (s.error) {
+    word = `Fel: ${s.error}`;
+    button = `<button class="knapp" data-do="sync" data-args='{"what":"check"}'>Försök igen</button>`;
+  } else if (c && (c.tracks || waits)) {
+    word = c.tracks ? `${c.tracks} låtar att hämta · ${size(c.bytes)}` : "Inget nytt att hämta";
+    button = `<button class="knapp primar" data-do="sync" data-args='{"what":"start"}'>Synka nu</button>`;
+  } else if (c) {
+    word = "Allt är hämtat";
+    button = `<button class="knapp" data-do="sync" data-args='{"what":"check"}'>Sök igen</button>`;
+  } else {
+    word = d.synced ? `Senast synkad ${when(d.synced)}` : "Aldrig synkad";
+    button = `<button class="knapp primar" data-do="sync" data-args='{"what":"check"}'>Se vad som är nytt</button>`;
+  }
+  const bar = s.running && s.bytes_total ? `<div class="bar"><span style="width:${Math.min(100, (100 * s.bytes) / s.bytes_total)}%"></span></div>` : "";
+  const html = `<div class="page">${head}<div class="scroll"><div class="settings">
+    <div class="card setting sync">
+      <div class="what"><span class="name">Biblioteket</span><span class="label">${esc(word)}</span>${bar}</div>
+      ${state.server ? button : ""}
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">På disken</span><span class="label">${d.tracks ? `${d.have} av ${d.tracks} låtar` : "Inget än"} · ${size(d.total - d.free)} av ${size(d.total)} använt</span></div>
+    </div>
+    <div class="card setting">
+      <div class="what"><span class="name">Väntar på att skickas</span><span class="label">${waits || "Inget"}</span></div>
+    </div>
+  </div></div></div>`;
+  return { key: JSON.stringify([d, s, state.server]), html };
+}
+
 // System: which version runs, updating it from GitHub, and restarting the
 // screen's browser or the whole Pi. The Pi is only restarted on a second touch.
 const box = { status: null, checking: false, asked: "", askedAt: 0, sure: 0 };
@@ -535,6 +588,9 @@ function viewSystem() {
       ${st.behind && !updating ? `<button class="knapp primar" data-box="update">Uppdatera</button>` : `<button class="knapp" data-box="check"${updating || box.checking ? " disabled" : ""}>Sök uppdatering</button>`}
     </div>
     <div class="card setting">
+      <div class="what"><span class="name">Internet</span><span class="label">${state.online ? (state.server ? "Anslutet, och servern svarar" : "Anslutet, men servern svarar inte") : "Inget internet"}${state.sync.plays || state.sync.discs ? ` · väntar: ${[state.sync.discs ? `${state.sync.discs} skivor` : "", state.sync.plays ? `${state.sync.plays} spelningar` : ""].filter(Boolean).join(", ")}` : ""}</span></div>
+    </div>
+    <div class="card setting">
       <div class="what"><span class="name">Skärmen</span><span class="label">${box.asked === "screen" ? "Startar om" : "Webbläsaren som visar sidan"}</span></div>
       <button class="knapp" data-box="screen">Starta om</button>
     </div>
@@ -555,7 +611,7 @@ function viewSettings() {
     <div class="head"><div class="titles"><h2>Inställningar</h2></div>${part("wifi", "Wifi")}${part("config", "Konfiguration")}${part("system", "System")}</div>
     ${settingsPart === "wifi" ? viewWifi() : settingsPart === "system" ? viewSystem() : viewConfig()}
   </div>`;
-  const key = settingsPart === "wifi" ? [wifi] : settingsPart === "system" ? [box, Date.now() - box.sure < 4000] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
+  const key = settingsPart === "wifi" ? [wifi] : settingsPart === "system" ? [box, Date.now() - box.sure < 4000, state.online, state.server, state.sync.plays, state.sync.discs] : [state.volume, state.brightness, state.flipped, state.sleep_seconds, state.shown, state.bluetooth.name, state.theme, state.mono];
   return { key: JSON.stringify([settingsPart, key]), html, after() { if ($(".scroll")) $(".scroll").scrollTop = here().scroll || 0; } };
 }
 
@@ -623,7 +679,7 @@ function press(k) {
   draw();
 }
 
-const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry };
+const VIEWS = { home: viewHome, now: viewNow, radio: viewRadio, cd: viewCd, library: viewLibrary, bluetooth: viewBluetooth, settings: viewSettings, entry: viewEntry, sync: viewSync };
 
 // Resting: nothing was touched for a while, but it plays. On black, the cover,
 // and under it the player's name between lines stepped as on a 1930s radio. A
@@ -684,7 +740,7 @@ function draw() {
   $("#sleep").hidden = !state.asleep;
   const p = state.playing;
   drawRest(p);
-  const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live]]);
+  const railKey = JSON.stringify([trail.length, here().view, p && [p.cover, p.paused, p.live], state.online, state.server, state.sync.running]);
   if (railKey !== railDrawn) {
     railDrawn = railKey;
     $("#rail").innerHTML = rail();
